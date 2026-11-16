@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import random
 import sys
 from dataclasses import asdict, is_dataclass
@@ -12,6 +13,11 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import numpy as np
+
+# CUDA requires this to be set before the first CUDA context is initialized
+# when deterministic algorithms are enabled.
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+
 import torch
 import torch.nn.functional as functional
 from torch.utils.data import DataLoader, TensorDataset
