@@ -25,14 +25,6 @@
     "fc_snn": {
       "id": "dense",
       "sparse_init_mode": "formal_global_vector_xavier"
-    },
-    "random_projection": {
-      "id": "random_projection_lif_expansion",
-      "weight_seed": 20260907,
-      "weight_initialization": "xavier_uniform",
-      "decay": 0.99,
-      "threshold": 1.0,
-      "shared_across_repetitions": true
     }
   },
   "training": {

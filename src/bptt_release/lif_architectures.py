@@ -201,6 +201,16 @@ class LIFBPTTClassifier(nn.Module):
         ``input_spikes`` is ``[batch, n_subnets * n_channels, time_step]``.
         The output is classifier spike counts.
         """
+        output_counts, _ = self._forward_counts(input_spikes, collect_hidden=False)
+        return output_counts
+
+    def forward_with_hidden_counts(self, input_spikes: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return classifier counts and the CD hidden-layer counts."""
+        return self._forward_counts(input_spikes, collect_hidden=True)
+
+    def _forward_counts(
+        self, input_spikes: torch.Tensor, *, collect_hidden: bool,
+    ) -> tuple[torch.Tensor, torch.Tensor | None]:
         if input_spikes.ndim != 3 or input_spikes.shape[1] != self.spec.n_inputs:
             raise ValueError("input_spikes must have shape [batch, n_inputs, time_step]")
         if input_spikes.shape[2] != self.spec.time_steps:
@@ -211,15 +221,18 @@ class LIFBPTTClassifier(nn.Module):
         cd_v = spikes.new_zeros((batch_size, self.spec.n_cd))
         output_v = spikes.new_zeros((batch_size, self.spec.n_outputs))
         output_counts = spikes.new_zeros((batch_size, self.spec.n_outputs))
+        cd_counts = spikes.new_zeros((batch_size, self.spec.n_cd)) if collect_hidden else None
         cd_output_mask = self._cd_output_dropout_mask(spikes)
 
         for time_index in range(self.spec.time_steps):
             rda_v, rda_spikes = self._lif_step(rda_v, self.input_to_rda(spikes[:, :, time_index]), self.rda_threshold, self.raw_decay_rda)
             cd_v, cd_spikes = self._lif_step(cd_v, self.rda_to_cd(rda_spikes), self.cd_threshold, self.raw_decay_cd)
+            if cd_counts is not None:
+                cd_counts = cd_counts + cd_spikes
             output_input = cd_spikes if cd_output_mask is None else cd_spikes * cd_output_mask
             output_v, output_spikes = self._lif_step(output_v, self.cd_to_output(output_input), self.output_threshold, self.raw_decay_output)
             output_counts = output_counts + output_spikes
-        return output_counts
+        return output_counts, cd_counts
 
     def _lif_step(
         self, membrane: torch.Tensor, current: torch.Tensor, threshold: torch.Tensor, raw_decay: torch.Tensor,

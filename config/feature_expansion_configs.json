@@ -1,0 +1,11 @@
+{
+  "schema": "feature_expansion_configs_v1",
+  "random_projection": {
+    "rtp_variant": "small",
+    "weight_seed": 20260907,
+    "weight_initialization": "xavier_uniform",
+    "decay": 0.99,
+    "threshold": 1.0,
+    "shared_across_repetitions": true
+  }
+}

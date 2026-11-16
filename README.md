@@ -59,15 +59,17 @@ configuration hash in each run manifest.
 
 ## BPTT network interface
 
-`src/bptt_release/` contains the GPU BPTT trainer, two trainable networks, and
-one fixed random-projection baseline. CM-SNN (`topology_matched`) follows the
-selected RTP pair/delay connectivity; FC-SNN (`dense`) uses dense connections
-at the same layer widths. Their settings and the training grid are in
-`config/bptt_experiment_configs.json`. The same config also defines the fixed
-random-projection LIF expansion: its seeded Xavier matrix maps the subnet input
-to the selected RTP CD width and is shared across repetitions. BPTT currently
-reads a prepared Poisson cache; cache generation and notebook orchestration are
-the next pipeline step.
+`src/bptt_release/` contains the GPU BPTT trainer and two trainable networks:
+CM-SNN (`topology_matched`) follows the selected RTP pair/delay connectivity;
+FC-SNN (`dense`) uses dense connections at the same layer widths. Their
+settings and the training grid are in `config/bptt_experiment_configs.json`.
+BPTT currently reads a prepared Poisson cache; cache generation and notebook
+orchestration are the next pipeline step.
+
+Fixed, untrained feature expansion frontends live separately in
+`src/feature_expansion_release/`. Its random-projection LIF expansion maps the
+subnet input to the selected RTP CD width using a seeded Xavier matrix, shared
+across repetitions. Settings are in `config/feature_expansion_configs.json`.
 
 Training uses the separate `cuda_graphs.py` accelerator by default. It captures
 the fixed-size training forward/backward pass and pads the final partial batch
@@ -93,3 +95,19 @@ fc_snn = build_bptt_model(
 `train_and_select_bptt_checkpoint(...)` requires an available CUDA device and a
 cache produced from the formal repetition split. It selects hyperparameters
 and epochs using validation only; it does not evaluate held-out test data.
+`export_bptt_hidden_counts(...)` exports the frozen CM-SNN or FC-SNN CD hidden
+counts for the classical ML interfaces.
+
+## Classical ML interface
+
+`src/ml_release/classical_readouts.py` evaluates the configured RBF-SVM and RF
+grids on per-repetition feature archives. It accepts preprocessed static rates,
+random-projection counts, RTP small/large CD counts (binarized with the
+training-only q=0.5 threshold), and CM-SNN/FC-SNN hidden counts. Each archive is
+aligned to the static reference table by sample ID before fitting. Grids,
+representation keys, and the RTP q=0.5 rule are in
+`config/classical_ml_configs.json`; results are written under the caller's
+timestamped `results/` directory.
+Supply one archive path per repetition for each representation; an RTP runner
+directory can be supplied directly and its chunk counts are joined by sample
+ID. The evaluation functions require `scikit-learn`.
