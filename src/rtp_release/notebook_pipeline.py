@@ -363,24 +363,39 @@ def run_or_load_formal_rtp(
             if reason:
                 raise ValueError(f"RTP load root is incomplete or incompatible: {reason}")
         else:
-            candidates = sorted(
-                history_root.glob("*/table_ii/rtp"),
-                key=lambda path: path.as_posix(),
-                reverse=True,
-            )
-            candidates = [path.resolve() for path in candidates if path.resolve() != output_root]
             selected_root = None
             rejected = []
-            for candidate in candidates:
+            if output_root.is_dir() and any(output_root.iterdir()):
                 reason = _validate_historical_root(
-                    candidate, dataset_ids=dataset_ids, repetitions=repetitions,
+                    output_root, dataset_ids=dataset_ids, repetitions=repetitions,
                     variants=variants, source_paths=source_paths, config_path=config_path,
                     seed_library_path=seed_library_path, chunk_size=chunk_size,
                 )
                 if reason is None:
-                    selected_root = candidate
-                    break
-                rejected.append(f"{candidate}: {reason}")
+                    selected_root = output_root
+                else:
+                    raise ValueError(
+                        "RTP archive for the current run tag is incomplete or incompatible: "
+                        f"{reason}"
+                    )
+
+            if selected_root is None:
+                candidates = sorted(
+                    history_root.glob("*/table_ii/rtp"),
+                    key=lambda path: path.as_posix(),
+                    reverse=True,
+                )
+                candidates = [path.resolve() for path in candidates if path.resolve() != output_root]
+                for candidate in candidates:
+                    reason = _validate_historical_root(
+                        candidate, dataset_ids=dataset_ids, repetitions=repetitions,
+                        variants=variants, source_paths=source_paths, config_path=config_path,
+                        seed_library_path=seed_library_path, chunk_size=chunk_size,
+                    )
+                    if reason is None:
+                        selected_root = candidate
+                        break
+                    rejected.append(f"{candidate}: {reason}")
             if selected_root is None:
                 details = "\n".join(rejected[:5]) or "No prior RTP run folders were found."
                 raise FileNotFoundError(
