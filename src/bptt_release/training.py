@@ -1,0 +1,353 @@
+"""Clean train/validation selection for one BPTT architecture and repetition."""
+
+from __future__ import annotations
+
+import copy
+import json
+import random
+import sys
+from dataclasses import asdict
+from itertools import product
+from pathlib import Path
+from typing import Any, Mapping
+
+import numpy as np
+import torch
+import torch.nn.functional as functional
+from torch.utils.data import DataLoader, TensorDataset
+
+from .lif_architectures import FORMAL_SPARSE_INIT, build_bptt_model
+from .poisson_input_cache import load_bptt_poisson_input_cache
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+RESULTS_ROOT = REPO_ROOT / "results"
+
+
+def default_bptt_training_config() -> dict[str, Any]:
+    """Starting GPU training configuration shared by the four dataset drivers."""
+    return {
+        "epochs": 80,
+        "batch_size": 32,
+        "gradient_clip_norm": 1.0,
+        "learning_rates": (1.0e-3, 3.0e-4),
+        "weight_decays": (0.0, 1.0e-4),
+        "hidden_to_output_dropouts": (0.0, 0.15, 0.30, 0.45),
+        "device": "cuda:0",
+        "progress": True,
+        "deterministic": True,
+    }
+
+
+def bptt_selected_hyperparameters(summary: Mapping[str, Any]) -> dict[str, Any]:
+    """Extract the validation-selected grid point from one tuning repeat."""
+    selected = summary.get("selected", {})
+    return {
+        "learning_rate": float(selected["learning_rate"]),
+        "weight_decay": float(selected["weight_decay"]),
+        "hidden_to_output_dropout": float(selected["hidden_to_output_dropout"]),
+        "source_repetition_id": int(summary["repetition_id"]),
+        "source_split_seed": int(summary["split_seed"]),
+        "source_validation_accuracy": float(selected["validation_accuracy"]),
+        "source_candidate_index": int(selected["candidate_index"]),
+    }
+
+
+def bptt_fixed_hyperparameter_config(config: Mapping[str, Any], selected: Mapping[str, Any]) -> dict[str, Any]:
+    """Collapse this repetition's training grid to its validation-selected point."""
+    output = dict(config)
+    output["learning_rates"] = (float(selected["learning_rate"]),)
+    output["weight_decays"] = (float(selected["weight_decay"]),)
+    output["hidden_to_output_dropouts"] = (float(selected["hidden_to_output_dropout"]),)
+    output["hyperparameter_protocol"] = "fixed_from_this_repetition_validation_selection"
+    return output
+
+
+def train_and_select_bptt_checkpoint(
+    dataset_config: Any,
+    architecture: str,
+    cache_path: str | Path,
+    output_dir: str | Path,
+    config: Mapping[str, Any],
+    *,
+    sparse_init_mode: str = FORMAL_SPARSE_INIT,
+    resume: bool = True,
+) -> dict[str, Any]:
+    """Train clean candidates and select one checkpoint only on validation."""
+    cfg = _resolve_config(config)
+    device = _cuda_device(cfg["device"])
+    _require_under(Path(cache_path).resolve(), RESULTS_ROOT.resolve(), "BPTT input cache")
+    _require_under(Path(output_dir).resolve(), RESULTS_ROOT.resolve(), "BPTT training output")
+    cache = load_bptt_poisson_input_cache(cache_path)
+    output = Path(output_dir)
+    summary_path = output / "training_summary.json"
+    checkpoint_path = output / "selected_checkpoint.pt"
+    if resume and summary_path.is_file() and checkpoint_path.is_file():
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        _validate_resume_artifacts(summary, checkpoint_path, cache, dataset_config, architecture, cfg, sparse_init_mode)
+        return summary
+
+    train = _loader(cache, 0, int(cfg["batch_size"]), shuffle=True, seed=cache.split_seed)
+    validation = _loader(cache, 1, int(cfg["batch_size"]), shuffle=False, seed=None)
+    candidate_rows = []
+    selected_state = None
+    selected = None
+    candidates = list(product(cfg["learning_rates"], cfg["weight_decays"], cfg["hidden_to_output_dropouts"]))
+    for candidate_index, (learning_rate, weight_decay, dropout) in enumerate(candidates):
+        seed = _candidate_seed(cache.split_seed, candidate_index)
+        _set_seed(seed, deterministic=bool(cfg["deterministic"]))
+        model = build_bptt_model(
+            dataset_config,
+            architecture,
+            device=device,
+            hidden_to_output_dropout=float(dropout),
+            sparse_init_mode=sparse_init_mode,
+        )
+        optimizer = torch.optim.AdamW(model.parameters(), lr=float(learning_rate), weight_decay=float(weight_decay))
+        best_epoch, best_validation, best_state = 0, -float("inf"), None
+        epoch_rows = []
+        for epoch in range(1, int(cfg["epochs"]) + 1):
+            model.train()
+            total_loss = total_samples = 0
+            for spikes, targets in train:
+                optimizer.zero_grad(set_to_none=True)
+                loss = functional.cross_entropy(model(spikes.to(device, non_blocking=True)), targets.to(device, non_blocking=True))
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), float(cfg["gradient_clip_norm"]))
+                optimizer.step()
+                total_loss += float(loss.detach().item()) * int(targets.numel())
+                total_samples += int(targets.numel())
+            accuracy = _accuracy(model, validation, device)
+            row = {
+                "epoch": epoch,
+                "training_loss": float(total_loss / total_samples),
+                "validation_accuracy": accuracy,
+            }
+            epoch_rows.append(row)
+            _render_epoch_progress(
+                cache.dataset_id, architecture, cache.repetition_id, candidate_index + 1,
+                len(candidates), int(cfg["epochs"]), row, best_validation,
+                enabled=bool(cfg["progress"]), final=epoch == int(cfg["epochs"]),
+            )
+            if accuracy > best_validation:
+                best_epoch, best_validation = epoch, accuracy
+                best_state = copy.deepcopy({name: value.detach().cpu() for name, value in model.state_dict().items()})
+        assert best_state is not None
+        row = {
+            "candidate_index": candidate_index,
+            "learning_rate": float(learning_rate),
+            "weight_decay": float(weight_decay),
+            "hidden_to_output_dropout": float(dropout),
+            "best_epoch": best_epoch,
+            "validation_accuracy": best_validation,
+            "training_seed": seed,
+            "epochs": epoch_rows,
+        }
+        candidate_rows.append(row)
+        if selected is None or (best_validation, -best_epoch, -candidate_index) > (
+            selected["validation_accuracy"], -selected["best_epoch"], -selected["candidate_index"],
+        ):
+            selected, selected_state = row, best_state
+
+    assert selected is not None and selected_state is not None
+    output.mkdir(parents=True, exist_ok=True)
+    torch.save({
+        "format": "formal_bptt_lif_checkpoint_v1",
+        "architecture": str(architecture),
+        "sparse_init_mode": str(sparse_init_mode),
+        "dataset_id": cache.dataset_id,
+        "repetition_id": cache.repetition_id,
+        "split_seed": cache.split_seed,
+        "cache_path": str(Path(cache_path).resolve()),
+        "model_spec": asdict(
+            build_bptt_model(
+                dataset_config,
+                architecture,
+                hidden_to_output_dropout=float(selected["hidden_to_output_dropout"]),
+                sparse_init_mode=sparse_init_mode,
+            ).spec
+        ),
+        "training_config": _jsonable_config(cfg),
+        "selected": selected,
+        "state_dict": selected_state,
+    }, checkpoint_path)
+    summary = {
+        "dataset_id": cache.dataset_id,
+        "architecture": str(architecture),
+        "sparse_init_mode": str(sparse_init_mode),
+        "repetition_id": cache.repetition_id,
+        "split_seed": cache.split_seed,
+        "protocol": _protocol_text(candidates),
+        "candidate_rows": candidate_rows,
+        "selected": selected,
+        "checkpoint": str(checkpoint_path.resolve()),
+        "training_config": _jsonable_config(cfg),
+        "model_spec": _jsonable_value(
+            asdict(
+                build_bptt_model(
+                    dataset_config,
+                    architecture,
+                    hidden_to_output_dropout=float(selected["hidden_to_output_dropout"]),
+                    sparse_init_mode=sparse_init_mode,
+                ).spec
+            )
+        ),
+    }
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    return summary
+
+
+def _loader(cache, split_id: int, batch_size: int, *, shuffle: bool, seed: int | None) -> DataLoader:
+    rows = np.flatnonzero(cache.split_ids == split_id)
+    if rows.size == 0:
+        raise ValueError("BPTT cache has no requested split rows")
+    dataset = TensorDataset(torch.as_tensor(cache.spikes[rows], dtype=torch.uint8), torch.as_tensor(cache.targets[rows], dtype=torch.long))
+    generator = torch.Generator().manual_seed(int(seed)) if seed is not None else None
+    return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle, generator=generator, num_workers=0, pin_memory=True)
+
+
+@torch.no_grad()
+def _accuracy(model, loader: DataLoader, device: torch.device) -> float:
+    model.eval()
+    correct = total = 0
+    for spikes, targets in loader:
+        prediction = model(spikes.to(device, non_blocking=True)).argmax(dim=1)
+        target = targets.to(device, non_blocking=True)
+        correct += int((prediction == target).sum().item())
+        total += int(target.numel())
+    return float(correct / total)
+
+
+def _resolve_config(config: Mapping[str, Any]) -> dict[str, Any]:
+    resolved = default_bptt_training_config()
+    resolved.update(dict(config))
+    if int(resolved["epochs"]) < 1 or int(resolved["batch_size"]) < 1 or float(resolved["gradient_clip_norm"]) <= 0.0:
+        raise ValueError("epochs, batch_size, and gradient_clip_norm must be positive")
+    if not resolved["learning_rates"] or not resolved["weight_decays"] or not resolved["hidden_to_output_dropouts"]:
+        raise ValueError("learning_rates, weight_decays, and hidden_to_output_dropouts must not be empty")
+    resolved["hidden_to_output_dropouts"] = tuple(_dropout_value(value) for value in resolved["hidden_to_output_dropouts"])
+    return resolved
+
+
+def _protocol_text(candidates: list[tuple[Any, Any, Any]]) -> str:
+    if len(candidates) == 1:
+        return (
+            "Clean train only with hyperparameters fixed from this repetition's tuning run; "
+            "validation selects the epoch only; held-out test is deferred to frozen evaluation."
+        )
+    return (
+        "Clean train only on this repetition's tuning run; validation selects the hyperparameters and epoch; "
+        "held-out test is deferred to frozen evaluation."
+    )
+
+
+def _cuda_device(value: str | torch.device) -> torch.device:
+    device = torch.device(value)
+    if device.type != "cuda" or not torch.cuda.is_available():
+        raise RuntimeError("BPTT training requires an available CUDA device")
+    return device
+
+
+def _candidate_seed(split_seed: int, candidate_index: int) -> int:
+    return int((int(split_seed) * 1_000_003 + int(candidate_index) * 97_409) % ((1 << 63) - 1))
+
+
+def _set_seed(seed: int, *, deterministic: bool) -> None:
+    random.seed(seed)
+    np.random.seed(int(seed) % (np.iinfo(np.uint32).max + 1))
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    if deterministic:
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+        torch.use_deterministic_algorithms(True, warn_only=True)
+
+
+def _render_epoch_progress(
+    dataset_id: str,
+    architecture: str,
+    repetition_id: int,
+    candidate_index: int,
+    n_candidates: int,
+    n_epochs: int,
+    row: Mapping[str, Any],
+    best_validation: float,
+    *,
+    enabled: bool,
+    final: bool,
+) -> None:
+    if not enabled:
+        return
+    line = (
+        "[{0} | {1} | repeat {2:02d}] candidate {3}/{4} [{5}{6}] epoch {7:03d}/{8}: "
+        "train loss {9:.5f}, val acc {10:.4f}, best {11:.4f}"
+    ).format(
+        dataset_id, architecture, repetition_id, candidate_index, n_candidates,
+        "#" * int(round(20 * int(row["epoch"]) / n_epochs)),
+        "-" * (20 - int(round(20 * int(row["epoch"]) / n_epochs))),
+        int(row["epoch"]), n_epochs, float(row["training_loss"]),
+        float(row["validation_accuracy"]), max(float(best_validation), float(row["validation_accuracy"])),
+    )
+    if sys.stdout.isatty() and not final:
+        sys.stdout.write("\r" + line)
+    else:
+        sys.stdout.write(line + "\n")
+    sys.stdout.flush()
+
+
+def _validate_resume_artifacts(
+    summary: Mapping[str, Any],
+    checkpoint_path: Path,
+    cache: Any,
+    dataset_config: Any,
+    architecture: str,
+    cfg: Mapping[str, Any],
+    sparse_init_mode: str,
+) -> None:
+    selected = summary.get("selected", {})
+    expected_spec = asdict(
+        build_bptt_model(
+            dataset_config,
+            architecture,
+            hidden_to_output_dropout=float(selected.get("hidden_to_output_dropout", 0.30)),
+            sparse_init_mode=sparse_init_mode,
+        ).spec
+    )
+    for name, value in (("dataset_id", cache.dataset_id), ("architecture", str(architecture)), ("repetition_id", cache.repetition_id), ("split_seed", cache.split_seed)):
+        if summary.get(name) != value:
+            raise ValueError("Existing BPTT training summary does not match " + name)
+    if summary.get("sparse_init_mode") != sparse_init_mode:
+        raise ValueError("Existing BPTT summary does not match the sparse initialization mode")
+    if summary.get("training_config") != _jsonable_config(cfg) or summary.get("model_spec") != _jsonable_value(expected_spec):
+        raise ValueError("Existing BPTT training summary does not match the requested configuration")
+    payload = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    if not isinstance(payload, Mapping):
+        raise ValueError("Existing BPTT checkpoint is not a formal checkpoint payload")
+    for name, value in (("dataset_id", cache.dataset_id), ("architecture", str(architecture)), ("repetition_id", cache.repetition_id), ("split_seed", cache.split_seed), ("model_spec", expected_spec)):
+        if payload.get(name) != value:
+            raise ValueError("Existing BPTT checkpoint does not match " + name)
+    if payload.get("training_config") != _jsonable_config(cfg):
+        raise ValueError("Existing BPTT checkpoint does not match the requested training configuration")
+    if payload.get("sparse_init_mode") != sparse_init_mode:
+        raise ValueError("Existing BPTT checkpoint does not match the sparse initialization mode")
+
+
+def _jsonable_config(config: Mapping[str, Any]) -> dict[str, Any]:
+    return _jsonable_value(dict(config))
+
+
+def _dropout_value(value: Any) -> float:
+    dropout = float(value)
+    if not 0.0 <= dropout < 1.0:
+        raise ValueError("hidden_to_output_dropouts entries must lie in [0, 1)")
+    return dropout
+
+
+def _jsonable_value(value: Any) -> Any:
+    return json.loads(json.dumps(value, default=list, sort_keys=True))
+
+
+def _require_under(path: Path, root: Path, label: str) -> None:
+    try:
+        path.relative_to(root)
+    except ValueError as error:
+        raise ValueError(label + " must be stored under " + str(root)) from error

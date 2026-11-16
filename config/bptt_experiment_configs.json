@@ -1,0 +1,41 @@
+{
+  "schema": "bptt_experiment_configs_v1",
+  "input": {
+    "rtp_variant": "small",
+    "time_steps": 500,
+    "normalize_rates": true,
+    "rate_min_hz": 100.0,
+    "rate_max_hz": 6000.0
+  },
+  "lif": {
+    "initial_decay": 0.99,
+    "tau_mem_ms": 20.0,
+    "threshold": 1.0,
+    "surrogate_lens": 0.5,
+    "surrogate_gamma": 0.9,
+    "surrogate_scale": 15.0,
+    "surrogate_height": 0.15,
+    "hidden_to_output_dropout_default": 0.3
+  },
+  "architectures": {
+    "cm_snn": {
+      "id": "topology_matched",
+      "sparse_init_mode": "topology_matched_rda_cd_local_fanin_fanout"
+    },
+    "fc_snn": {
+      "id": "dense",
+      "sparse_init_mode": "formal_global_vector_xavier"
+    }
+  },
+  "training": {
+    "epochs": 80,
+    "batch_size": 32,
+    "gradient_clip_norm": 1.0,
+    "learning_rates": [0.001, 0.0003],
+    "weight_decays": [0.0, 0.0001],
+    "hidden_to_output_dropouts": [0.0, 0.15, 0.3, 0.45],
+    "device": "cuda:0",
+    "progress": true,
+    "deterministic": true
+  }
+}

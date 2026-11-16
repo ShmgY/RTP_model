@@ -56,3 +56,33 @@ Poisson inputs are generated deterministically by chunk immediately before
 simulation; the input rasters are not duplicated on disk. The runner records
 the seed-library hash, repetition seed, source signature, and selected RTP
 configuration hash in each run manifest.
+
+## BPTT network interface
+
+`src/bptt_release/` contains the GPU BPTT trainer and the two formal networks:
+CM-SNN (`topology_matched`), which follows the selected RTP pair/delay
+connectivity, and FC-SNN (`dense`), which uses dense connections at the same
+layer widths. Their settings and the training grid are in
+`config/bptt_experiment_configs.json`. BPTT currently reads a prepared Poisson
+cache; the cache generation and notebook orchestration are the next pipeline
+step.
+
+```python
+from bptt_release import load_bptt_experiment_config, build_bptt_model
+
+experiment = load_bptt_experiment_config("hc_odor_dataset")
+cm_snn = build_bptt_model(
+    experiment.dataset,
+    experiment.architectures["cm_snn"]["id"],
+    sparse_init_mode=experiment.architectures["cm_snn"]["sparse_init_mode"],
+)
+fc_snn = build_bptt_model(
+    experiment.dataset,
+    experiment.architectures["fc_snn"]["id"],
+    sparse_init_mode=experiment.architectures["fc_snn"]["sparse_init_mode"],
+)
+```
+
+`train_and_select_bptt_checkpoint(...)` requires an available CUDA device and a
+cache produced from the formal repetition split. It selects hyperparameters
+and epochs using validation only; it does not evaluate held-out test data.
