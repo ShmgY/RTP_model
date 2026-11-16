@@ -15,10 +15,10 @@ then install this repository and its optional tools:
 
 ```bash
 python -m pip install -e .
-python -m pip install -e '.[ml,dev]'
+python -m pip install -e '.[ml,notebook,dev]'
 ```
 
-`requirements.txt`, `requirements-ml.txt`, and `requirements-dev.txt` list the
+`requirements.txt`, `requirements-ml.txt`, `requirements-notebook.txt`, and `requirements-dev.txt` list the
 pip requirements for source-checkout workflows. Install the repository in
 editable mode so its top-level configs and datasets remain available at runtime.
 PyTorch is listed as a project dependency; installing it separately first lets
@@ -127,6 +127,10 @@ count features. `train_spifly_associative.py` uses the fixed Drosophila
 the shared readout on the training partition of a prepared feature source.
 
 Run the repository smoke checks with `python -m unittest discover -s tests -v`.
+
+For the complete multi-dataset Table II workflow, launch Jupyter from the
+repository root and run [`notebooks/table_ii_full_pipeline.ipynb`](notebooks/table_ii_full_pipeline.ipynb).
+The notebook writes separate RF and RBF-SVM LaTeX tables plus a CSV summary.
 
 ## BPTT network interface
 

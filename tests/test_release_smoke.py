@@ -1,4 +1,5 @@
 import json
+import ast
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,7 @@ from bptt_release.poisson_input_cache import (  # noqa: E402
     prepare_bptt_poisson_input_cache,
 )
 from feature_expansion_release.associative_learning import AssociativeLearningReadout  # noqa: E402
+from ml_release.table_formatting import render_accuracy_table  # noqa: E402
 from rtp_release.poisson_inputs import generate_sensor_poisson_chunk  # noqa: E402
 from rtp_release.seed_library import load_seed_library  # noqa: E402
 
@@ -93,6 +95,35 @@ class ReleaseSmokeTests(unittest.TestCase):
         self.assertEqual(tuple(scores.shape), (2, 2))
         self.assertTrue(torch.isfinite(scores).all())
         self.assertEqual(scores.argmax(dim=1).tolist(), [0, 1])
+
+    def test_table_renderer_keeps_rf_and_svm_separate(self):
+        summaries = {}
+        representations = (
+            "preprocessed_static", "random_projection_count", "rtp_cd_small_count",
+            "rtp_cd_small_q50", "rtp_cd_large_count", "rtp_cd_large_q50",
+            "cm_snn_hidden_count", "fc_snn_hidden_count",
+        )
+        for dataset_id in ("hc_odor_dataset", "uci_gas_drift", "uci_drift_concentration"):
+            summaries[dataset_id] = {}
+            for representation in representations:
+                summaries[dataset_id][representation] = {
+                    "aggregate": {
+                        "random_forest": {"test_accuracy": {"mean": 0.8, "std": 0.01}},
+                        "rbf_svm": {"test_accuracy": {"mean": 0.7, "std": 0.02}},
+                    }
+                }
+        rf = render_accuracy_table(summaries, family="random_forest")
+        svm = render_accuracy_table(summaries, family="rbf_svm")
+        self.assertIn("80.00 $\\pm$ 1.00\\%", rf)
+        self.assertIn("70.00 $\\pm$ 2.00\\%", svm)
+        self.assertIn("RTP-large CD count", rf)
+
+    def test_full_pipeline_notebook_code_cells_parse(self):
+        notebook = json.loads((ROOT / "notebooks/table_ii_full_pipeline.ipynb").read_text(encoding="utf-8"))
+        code_cells = [cell for cell in notebook["cells"] if cell["cell_type"] == "code"]
+        self.assertGreaterEqual(len(code_cells), 5)
+        for cell in code_cells:
+            ast.parse("".join(cell["source"]))
 
 
 if __name__ == "__main__":

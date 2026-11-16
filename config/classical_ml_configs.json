@@ -23,10 +23,20 @@
       "feature_key": "expansion_counts",
       "transform": "identity"
     },
+    "rtp_cd_small_count": {
+      "feature_key": "cd_counts",
+      "rtp_variant": "small",
+      "transform": "identity"
+    },
     "rtp_cd_small_q50": {
       "feature_key": "cd_counts",
       "rtp_variant": "small",
       "transform": "train_positive_q50_binary"
+    },
+    "rtp_cd_large_count": {
+      "feature_key": "cd_counts",
+      "rtp_variant": "large",
+      "transform": "identity"
     },
     "rtp_cd_large_q50": {
       "feature_key": "cd_counts",

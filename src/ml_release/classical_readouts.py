@@ -18,7 +18,9 @@ DEFAULT_CONFIG = REPO_ROOT / "config" / "classical_ml_configs.json"
 REPRESENTATIONS = (
     "preprocessed_static",
     "random_projection_count",
+    "rtp_cd_small_count",
     "rtp_cd_small_q50",
+    "rtp_cd_large_count",
     "rtp_cd_large_q50",
     "cm_snn_hidden_count",
     "fc_snn_hidden_count",
