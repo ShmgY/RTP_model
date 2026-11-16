@@ -128,9 +128,17 @@ the shared readout on the training partition of a prepared feature source.
 
 Run the repository smoke checks with `python -m unittest discover -s tests -v`.
 
-For the complete multi-dataset Table II workflow, launch Jupyter from the
-repository root and run [`notebooks/table_ii_full_pipeline.ipynb`](notebooks/table_ii_full_pipeline.ipynb).
-The notebook writes separate RF and RBF-SVM LaTeX tables plus a CSV summary.
+For the complete multi-dataset Table II and Table III workflow, launch Jupyter
+from the repository root and run
+[`notebooks/model_release_experiments.ipynb`](notebooks/model_release_experiments.ipynb).
+It creates the RTP and random-projection archives, writes separate RF and
+RBF-SVM tables, fits the four associative readouts, evaluates previously
+trained BPTT checkpoints without retraining, and includes the first Table IV
+migration for held-out RDA/CD neuron activity and ratios relative to FC-SNN.
+Set `MODEL_RELEASE_BPTT_RUN_ROOT` to the completed run directory under
+`results/` containing `bptt/cache/` and `bptt/training/`. Tables and per-repeat
+metrics are written under the selected `results/table_ii_pipeline/<RUN_TAG>/`
+directory.
 
 ## BPTT network interface
 
