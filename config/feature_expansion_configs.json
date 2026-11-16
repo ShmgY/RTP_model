@@ -7,5 +7,22 @@
     "decay": 0.99,
     "threshold": 1.0,
     "shared_across_repetitions": true
+  },
+  "spifly_associative": {
+    "dataset_id": "drosophila_melanogaster_olfactory",
+    "hidden_dim": 1000,
+    "input_connection_probability": 0.2,
+    "input_weight_min": 0.0,
+    "input_weight_max": 0.2,
+    "decay_neu": 0.99,
+    "noise_level": 0.01,
+    "hidden_inhibition_factor": 50.0,
+    "associative_learning_rate": 1.0,
+    "associative_weight_decay": 0.01,
+    "input_amplitude": 5200.0,
+    "normalize_pre_rate": true,
+    "epochs": 10,
+    "presentation_order": "one_example_per_class_per_batch",
+    "random_seed_source": "config/formal_experiment_seed_library.json"
   }
 }

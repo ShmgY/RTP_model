@@ -1,0 +1,44 @@
+{
+  "schema": "formal_experiment_seed_library_v1",
+  "dataset_generation": {
+    "drosophila_melanogaster_olfactory": {
+      "generator": "numpy.RandomState",
+      "seed_rule": "472 plus index in generation_config.json odorant_ids",
+      "odorant_seeds": {
+        "0": 472,
+        "131": 473,
+        "132": 474,
+        "133": 475,
+        "134": 476,
+        "135": 477,
+        "136": 478,
+        "137": 479,
+        "139": 480,
+        "140": 481,
+        "141": 482,
+        "142": 483,
+        "143": 484,
+        "144": 485,
+        "145": 486,
+        "146": 487,
+        "147": 488,
+        "148": 489,
+        "149": 490
+      }
+    }
+  },
+  "experiment_repetitions": {
+    "drosophila_melanogaster_olfactory_spifly_associative": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  }
+}

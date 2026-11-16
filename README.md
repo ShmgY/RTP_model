@@ -70,10 +70,16 @@ settings and the training grid are in `config/bptt_experiment_configs.json`.
 BPTT currently reads a prepared Poisson cache; cache generation and notebook
 orchestration are the next pipeline step.
 
-Fixed, untrained feature expansion frontends live separately in
-`src/feature_expansion_release/`. Its random-projection LIF expansion maps the
-subnet input to the selected RTP CD width using a seeded Xavier matrix, shared
-across repetitions. Settings are in `config/feature_expansion_configs.json`.
+Fixed feature frontends live separately in `src/feature_expansion_release/`.
+The random-projection LIF expansion maps the subnet input to the selected RTP
+CD width using a seeded Xavier matrix, shared across repetitions. The Spi-Fly
+path uses a fixed random sparse input projection and lateral inhibition, then
+updates only its associative hidden-to-output weights. Its implementation and
+dataset loader are in `spifly_associative.py` and `drosophila_dataset.py`. The
+included Drosophila melanogaster olfactory dataset and fixed split are under
+`dataset/drosophila_melanogaster_olfactory/`. Settings are in
+`config/feature_expansion_configs.json`; official data-generation and model
+repetition seeds are in `config/formal_experiment_seed_library.json`.
 
 Training uses the separate `cuda_graphs.py` accelerator by default. It captures
 the fixed-size training forward/backward pass and pads the final partial batch

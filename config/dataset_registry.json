@@ -1,5 +1,5 @@
 {
-  "schema": "rtp_dataset_registry_v1",
+  "schema": "release_dataset_registry_v1",
   "datasets": {
     "hc_odor_dataset": {
       "label": "HC",
@@ -20,6 +20,20 @@
       "raw_archive": "gas_sensor_array_drift_dataset_at_different_concentrations.zip",
       "input_channels": 16,
       "class_count": 6
+    },
+    "drosophila_melanogaster_olfactory": {
+      "label": "Drosophila melanogaster olfactory",
+      "kind": "synthetic_olfactory",
+      "raw_directory": "dataset/drosophila_melanogaster_olfactory/original",
+      "raw_file": "drosophila_melanogaster_olfactory_traces.npz",
+      "generation_config": "generation_config.json",
+      "split_file": "dataset/drosophila_melanogaster_olfactory/trial_splits.csv",
+      "input_channels": 5,
+      "time_steps": 1000,
+      "dt_ms": 5.0,
+      "class_count": 18,
+      "sample_count": 450,
+      "exclude_odorant_id": 0
     }
   }
 }

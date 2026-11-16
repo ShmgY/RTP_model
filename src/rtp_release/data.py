@@ -55,14 +55,22 @@ def load_dataset_registry(path: str | Path = DATASET_REGISTRY_PATH) -> dict[str,
     """Load the repository-local dataset paths and class/channel metadata."""
     registry = json.loads(Path(path).read_text(encoding="utf-8"))
     entries = registry.get("datasets", {})
-    if set(entries) != set(DATASET_IDS):
-        raise ValueError("Dataset registry must contain exactly the formal RTP datasets")
+    if not set(DATASET_IDS).issubset(entries):
+        raise ValueError("Dataset registry is missing one or more formal RTP datasets")
     for dataset_id, entry in entries.items():
         raw_dir = (REPO_ROOT / entry["raw_directory"]).resolve()
         if not raw_dir.is_relative_to(DATASET_ROOT.resolve()):
             raise ValueError("Raw dataset path must stay under the repository dataset directory")
         if not raw_dir.is_dir():
             raise FileNotFoundError("Raw dataset directory does not exist: " + str(raw_dir))
+        if dataset_id not in DATASET_IDS:
+            raw_file = (raw_dir / entry["raw_file"]).resolve()
+            if not raw_file.is_relative_to(raw_dir) or not raw_file.is_file():
+                raise FileNotFoundError("Registered raw dataset file does not exist: " + str(raw_file))
+            split_file = (REPO_ROOT / entry["split_file"]).resolve()
+            if not split_file.is_relative_to(DATASET_ROOT.resolve()) or not split_file.is_file():
+                raise FileNotFoundError("Registered dataset split file does not exist: " + str(split_file))
+            continue
         if dataset_id == "hc_odor_dataset":
             continue
         archive = raw_dir / entry["raw_archive"]

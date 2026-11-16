@@ -1,4 +1,4 @@
-"""Configuration reader for fixed, non-trained feature expansion frontends."""
+"""Configuration reader for feature expansion models."""
 
 from __future__ import annotations
 
