@@ -13,7 +13,11 @@ from .lif_architectures import (
     build_bptt_architecture_spec,
     build_bptt_model,
 )
-from .poisson_input_cache import BPTTPoissonInputCache, load_bptt_poisson_input_cache
+from .poisson_input_cache import (
+    BPTTPoissonInputCache,
+    load_bptt_poisson_input_cache,
+    prepare_bptt_poisson_input_cache,
+)
 from .training import (
     bptt_fixed_hyperparameter_config,
     bptt_selected_hyperparameters,
@@ -27,5 +31,6 @@ __all__ = [
     "TOPOLOGY_LOCAL_SPARSE_INIT", "TOPOLOGY_MATCHED",
     "bptt_fixed_hyperparameter_config", "bptt_selected_hyperparameters", "build_bptt_architecture_spec",
     "build_bptt_model", "default_bptt_training_config", "load_bptt_experiment_config",
-    "export_bptt_hidden_counts", "load_bptt_poisson_input_cache", "train_and_select_bptt_checkpoint",
+    "export_bptt_hidden_counts", "load_bptt_poisson_input_cache", "prepare_bptt_poisson_input_cache",
+    "train_and_select_bptt_checkpoint",
 ]

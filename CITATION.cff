@@ -1,0 +1,6 @@
+cff-version: 1.2.0
+message: "If you use this repository, cite it and the upstream datasets listed in DATA_SOURCES.md."
+title: "Model release: reproducible RTP and spiking-network experiments"
+version: 0.1.0
+date-released: 2026-11-16
+url: "https://gitlab.tue.nl/20244579/model_release"

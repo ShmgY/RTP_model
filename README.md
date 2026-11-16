@@ -1,11 +1,33 @@
-# RTP model release
+# Model release
 
-This repository contains the raw inputs and minimal runtime needed for the
-formal RTP frontend experiments on HC, UCI Gas Drift, and UCI Gas Concentration.
+This repository contains the data, configs, and runtime for formal RTP frontend,
+BPTT, fixed-feature, associative-learning, and classical-readout experiments.
 The main-experiment RTP frontend parameters (`n_subnets=5`) are in
 `config/rtp_frontend_configs.json`. Each dataset has `small` and `large`
 variants; they share the selected neuron parameters and differ only in the
 pair-delay grid (pair strides and delay bounds/step).
+
+## Install
+
+Use Python 3.10 or newer. Install the PyTorch build that matches the target
+machine using the [official selector](https://pytorch.org/get-started/locally/),
+then install this repository and its optional tools:
+
+```bash
+python -m pip install -e .
+python -m pip install -e '.[ml,dev]'
+```
+
+`requirements.txt`, `requirements-ml.txt`, and `requirements-dev.txt` list the
+pip requirements for source-checkout workflows. Install the repository in
+editable mode so its top-level configs and datasets remain available at runtime.
+PyTorch is listed as a project dependency; installing it separately first lets
+users select the correct CPU/CUDA wheel. A standalone wheel is not a supported
+deployment format because runtime configs and datasets are repository assets.
+Classical ML evaluation needs the `ml` extra. The BPTT trainer needs a CUDA
+device for training; cache preparation and model construction can run on CPU.
+Run from the repository root so relative config paths resolve. The `src/`
+layout is installed by pip; setting `PYTHONPATH=src` is also supported.
 
 ## Data and seeds
 
@@ -18,9 +40,9 @@ pair-delay grid (pair strides and delay bounds/step).
 - Gas dataset splits and HC-quantile preprocessing are created per repetition
   from the corresponding formal seed.
 
-## Notebook interface
+## Python API
 
-Add `src/` to `sys.path`, then import the data and runner functions from
+After an editable install, import the data and runner functions from
 `rtp_release`. Create one timestamped result directory and write prepared
 sources and frontend outputs underneath it:
 
@@ -61,14 +83,62 @@ simulation; the input rasters are not duplicated on disk. The runner records
 the seed-library hash, repetition seed, source signature, and selected RTP
 configuration hash in each run manifest.
 
+Dataset attributions, source versions, and known license information are in
+[`DATA_SOURCES.md`](DATA_SOURCES.md). This repository does not yet assign a
+license to its original software; see that file before redistributing code or
+the bundled HC/Drosophila assets.
+
+## Command-line pipeline
+
+The runners provide a reproducible command-line path for RTP, BPTT, and
+classical ML. All generated sources, caches, checkpoints, and evaluation
+outputs must live under `results/`.
+
+```bash
+python runners/prepare_rtp_source.py --dataset uci_gas_drift --repetition 1 \
+  --output results/run_01/preprocessed/uci_gas_drift/repeat_01.npz
+python runners/run_rtp_frontend.py --help
+python runners/prepare_bptt_cache.py --dataset uci_gas_drift --repetition 1 \
+  --output results/run_01/bptt/uci_gas_drift/repeat_01.npz
+python runners/train_bptt.py --dataset uci_gas_drift --architecture cm_snn \
+  --cache results/run_01/bptt/uci_gas_drift/repeat_01.npz \
+  --output results/run_01/training/uci_gas_drift/repeat_01/cm_snn
+python runners/export_random_projection.py --dataset uci_gas_drift --repetition 1 \
+  --cache results/run_01/bptt/uci_gas_drift/repeat_01.npz \
+  --matrix results/run_01/features/uci_gas_drift/projection_matrix.npz \
+  --output results/run_01/features/uci_gas_drift/repeat_01_random_projection.npz
+python runners/evaluate_classical_ml.py --help
+python runners/train_spifly_associative.py --repetition 0 \
+  --output results/run_01/features/drosophila/repeat_00_spifly.npz
+python runners/run_associative_readout.py --frontend random_projection \
+  --source results/run_01/features/uci_gas_drift/repeat_01_random_projection.npz \
+  --output results/run_01/associative/uci_gas_drift/repeat_01.json
+```
+
+`prepare_bptt_cache.py` creates the formal prepared source when `--source` is
+omitted. If the same source was already prepared for RTP, pass it with
+`--source` so both frontends use exactly the same row table. Training uses the
+formal config grid and validation-only checkpoint selection. The classical ML
+runner accepts repeated `--feature REPEAT=PATH` and
+`--static-reference REPEAT=PATH` arguments, one for each of repetitions 1–5.
+`export_random_projection.py` consumes a BPTT input cache and exports aligned
+count features. `train_spifly_associative.py` uses the fixed Drosophila
+270/90/90 split and formal seed IDs 0–9, and `run_associative_readout.py` fits
+the shared readout on the training partition of a prepared feature source.
+
+Run the repository smoke checks with `python -m unittest discover -s tests -v`.
+
 ## BPTT network interface
 
 `src/bptt_release/` contains the GPU BPTT trainer and two trainable networks:
 CM-SNN (`topology_matched`) follows the selected RTP pair/delay connectivity;
 FC-SNN (`dense`) uses dense connections at the same layer widths. Their
 settings and the training grid are in `config/bptt_experiment_configs.json`.
-BPTT currently reads a prepared Poisson cache; cache generation and notebook
-orchestration are the next pipeline step.
+`runners/prepare_bptt_cache.py` builds the formal Poisson cache from a prepared
+source archive. The same source archive can be shared with the RTP frontend;
+the BPTT cache uses the configured 50 ms input window and deterministic seed
+keys. `runners/train_bptt.py` starts validation-selected training for either
+architecture.
 
 Fixed feature frontends live separately in `src/feature_expansion_release/`.
 The random-projection LIF expansion maps the subnet input to the selected RTP
@@ -94,8 +164,9 @@ For Drosophila analog traces, `encode_drosophila_analog_traces(...)` reproduces
 the noisy LIF input encoder with an explicit seed. Feed those spikes to
 `SpiFlyAssociativeSNN.forward_encoded_spikes(...)` to obtain random-sparse
 hidden counts, then pass any frontend's count matrix to
-`AssociativeLearningReadout.update(features, labels)` and use the returned
-class scores for prediction. The encoder seed and associative settings are in
+`AssociativeLearningReadout.update(features, labels)` to update its weights;
+call the module on features to obtain class scores. The encoder seed and
+associative settings are in
 `config/feature_expansion_configs.json` and the formal seed library.
 
 Training uses the separate `cuda_graphs.py` accelerator by default. It captures
