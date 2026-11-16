@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 
+from experiment_release.snapshots import prepare_snapshot_directory, sha256_file
 from .data import DATASET_IDS, REPO_ROOT
 from .poisson_inputs import generate_hc_trial_chunk, generate_sensor_poisson_chunk
 from .rtp_frontend import RTPFrontendConfig, pack_cd_events, simulate_rtp_frontend
@@ -102,9 +103,6 @@ def run_dataset_frontend(
     _require_under(source_path, RESULTS_ROOT.resolve(), "prepared dataset source")
     if not source_path.is_file():
         raise FileNotFoundError("Prepared dataset source does not exist: " + str(source_path))
-    if output_dir.exists() and any(output_dir.iterdir()):
-        raise FileExistsError("Simulation output directory must be new or empty: " + str(output_dir))
-
     config = load_rtp_config(config_path, dataset_id, variant)
     library = load_seed_library(seed_library_path)
     source = np.load(source_path, allow_pickle=False)
@@ -112,14 +110,38 @@ def run_dataset_frontend(
     if n_samples < 1:
         raise ValueError("Prepared dataset source contains no samples")
     chunk_size = int(chunk_size)
+    source_metadata = _read_source_metadata(source)
+    snapshot = {
+        "schema": "rtp_experiment_snapshot_v1",
+        "dataset_id": dataset_id,
+        "variant": variant,
+        "repetition_id": int(repetition_id),
+        "repetition_seed": int(library.master_seed(int(repetition_id))),
+        "source_path": str(source_path),
+        "source_sha256": sha256_file(source_path),
+        "source_signature": source_metadata.get("source_signature"),
+        "source_metadata": source_metadata,
+        "rtp_config_path": str(config_path),
+        "rtp_config_sha256": sha256_file(config_path),
+        "rtp_parameters": {name: getattr(config, name) for name in config.__dataclass_fields__},
+        "seed_library_path": str(seed_library_path),
+        "seed_library_sha256": sha256_file(seed_library_path),
+        "seed_library": json.loads(seed_library_path.read_text(encoding="utf-8")),
+        "chunk_size": chunk_size,
+        "sample_count": n_samples,
+        "poisson_seed_derivation": "repetition master seed plus dataset/sample/subnet stream key",
+    }
+    output_dir, run_action = prepare_snapshot_directory(output_dir, snapshot, label="rtp")
     output_dir.mkdir(parents=True, exist_ok=True)
     chunks_dir = output_dir / "chunks"
-    chunks_dir.mkdir()
+    chunks_dir.mkdir(exist_ok=True)
 
     started_at = time.time()
     for start in range(0, n_samples, chunk_size):
         stop = min(start + chunk_size, n_samples)
         chunk_path = chunks_dir / ("{0:06d}_{1:06d}.npz".format(start, stop))
+        if _rtp_chunk_is_valid(chunk_path, source, start, stop):
+            continue
         _run_chunk_subprocess(
             dataset_id=dataset_id,
             source_path=source_path,
@@ -132,7 +154,6 @@ def run_dataset_frontend(
             stop=stop,
         )
 
-    source_metadata = _read_source_metadata(source)
     manifest = {
         "schema": "formal_rtp_run_v1",
         "dataset_id": dataset_id,
@@ -145,6 +166,8 @@ def run_dataset_frontend(
         "config_sha256": _sha256(config_path),
         "seed_library": str(seed_library_path.relative_to(REPO_ROOT)) if seed_library_path.is_relative_to(REPO_ROOT) else str(seed_library_path),
         "seed_library_sha256": _sha256(seed_library_path),
+        "experiment_snapshot": str((output_dir / "experiment_snapshot.json").resolve()),
+        "run_action": run_action,
         "poisson_seed_derivation": "repetition master seed plus dataset/sample/subnet stream key in formal_poisson_seed_library.json",
         "n_samples": n_samples,
         "chunk_size": chunk_size,
@@ -154,6 +177,31 @@ def run_dataset_frontend(
     manifest_path = output_dir / "run_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return manifest_path
+
+
+def _rtp_chunk_is_valid(path: Path, source: Any, start: int, stop: int) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        with np.load(path, allow_pickle=False) as archive:
+            required = ("sample_ids", "targets", "cd_counts", "cd_binary")
+            if any(name not in archive.files for name in required):
+                return False
+            sample_ids = np.asarray(archive["sample_ids"])
+            targets = np.asarray(archive["targets"])
+            counts = np.asarray(archive["cd_counts"])
+            binary = np.asarray(archive["cd_binary"])
+            return (
+                sample_ids.shape == (stop - start,)
+                and targets.shape == sample_ids.shape
+                and np.array_equal(sample_ids, source["sample_ids"][start:stop])
+                and np.array_equal(targets, source["targets"][start:stop])
+                and counts.ndim == 2
+                and counts.shape[0] == stop - start
+                and binary.shape == counts.shape
+            )
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 def _run_chunk_subprocess(

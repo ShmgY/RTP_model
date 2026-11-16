@@ -6,7 +6,7 @@ import copy
 import json
 import random
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, is_dataclass
 from itertools import product
 from pathlib import Path
 from typing import Any, Mapping
@@ -18,6 +18,7 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from .lif_architectures import FORMAL_SPARSE_INIT, build_bptt_model
 from .poisson_input_cache import load_bptt_poisson_input_cache
+from experiment_release.snapshots import prepare_snapshot_directory, sha256_file
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESULTS_ROOT = REPO_ROOT / "results"
@@ -79,10 +80,26 @@ def train_and_select_bptt_checkpoint(
     _require_under(Path(cache_path).resolve(), RESULTS_ROOT.resolve(), "BPTT input cache")
     _require_under(Path(output_dir).resolve(), RESULTS_ROOT.resolve(), "BPTT training output")
     cache = load_bptt_poisson_input_cache(cache_path)
-    output = Path(output_dir)
+    snapshot = {
+        "schema": "bptt_experiment_snapshot_v1",
+        "dataset_id": cache.dataset_id,
+        "architecture": str(architecture),
+        "sparse_init_mode": str(sparse_init_mode),
+        "repetition_id": cache.repetition_id,
+        "split_seed": cache.split_seed,
+        "cache_path": str(Path(cache_path).resolve()),
+        "cache_sha256": sha256_file(cache_path),
+        "cache_metadata": _jsonable_value(dict(cache.metadata)),
+        "dataset_and_model_config": _jsonable_value(dict(dataset_config)),
+        "training_config": _jsonable_config(cfg),
+        "resume_granularity": "completed_hyperparameter_candidate",
+    }
+    output, run_action = prepare_snapshot_directory(output_dir, snapshot, label="bptt")
     summary_path = output / "training_summary.json"
     checkpoint_path = output / "selected_checkpoint.pt"
-    if resume and summary_path.is_file() and checkpoint_path.is_file():
+    progress_path = output / "training_progress.pt"
+    snapshot_hash = sha256_file(output / "experiment_snapshot.json")
+    if resume and run_action == "resume" and summary_path.is_file() and checkpoint_path.is_file():
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         _validate_resume_artifacts(summary, checkpoint_path, cache, dataset_config, architecture, cfg, sparse_init_mode)
         return summary
@@ -93,7 +110,20 @@ def train_and_select_bptt_checkpoint(
     selected_state = None
     selected = None
     candidates = list(product(cfg["learning_rates"], cfg["weight_decays"], cfg["hidden_to_output_dropouts"]))
+    start_candidate = 0
+    if resume and run_action == "resume" and progress_path.is_file():
+        progress = torch.load(progress_path, map_location="cpu", weights_only=False)
+        if progress.get("snapshot_sha256") != snapshot_hash:
+            raise ValueError("BPTT progress checkpoint does not match the experiment snapshot")
+        candidate_rows = list(progress["candidate_rows"])
+        selected = progress["selected"]
+        selected_state = progress["selected_state"]
+        start_candidate = int(progress["completed_candidate_count"])
+        if not 0 <= start_candidate <= len(candidates):
+            raise ValueError("BPTT progress checkpoint has an invalid candidate index")
     for candidate_index, (learning_rate, weight_decay, dropout) in enumerate(candidates):
+        if candidate_index < start_candidate:
+            continue
         seed = _candidate_seed(cache.split_seed, candidate_index)
         _set_seed(seed, deterministic=bool(cfg["deterministic"]))
         model = build_bptt_model(
@@ -155,6 +185,15 @@ def train_and_select_bptt_checkpoint(
             selected["validation_accuracy"], -selected["best_epoch"], -selected["candidate_index"],
         ):
             selected, selected_state = row, best_state
+        progress_temporary = progress_path.with_name(progress_path.name + ".tmp")
+        torch.save({
+            "snapshot_sha256": snapshot_hash,
+            "completed_candidate_count": candidate_index + 1,
+            "candidate_rows": candidate_rows,
+            "selected": selected,
+            "selected_state": selected_state,
+        }, progress_temporary)
+        progress_temporary.replace(progress_path)
 
     assert selected is not None and selected_state is not None
     output.mkdir(parents=True, exist_ok=True)
@@ -175,6 +214,7 @@ def train_and_select_bptt_checkpoint(
             ).spec
         ),
         "training_config": _jsonable_config(cfg),
+        "experiment_snapshot": str((output / "experiment_snapshot.json").resolve()),
         "selected": selected,
         "state_dict": selected_state,
     }, checkpoint_path)
@@ -189,6 +229,8 @@ def train_and_select_bptt_checkpoint(
         "selected": selected,
         "checkpoint": str(checkpoint_path.resolve()),
         "training_config": _jsonable_config(cfg),
+        "experiment_snapshot": str((output / "experiment_snapshot.json").resolve()),
+        "run_action": run_action,
         "model_spec": _jsonable_value(
             asdict(
                 build_bptt_model(
@@ -201,6 +243,7 @@ def train_and_select_bptt_checkpoint(
         ),
     }
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    progress_path.unlink(missing_ok=True)
     return summary
 
 
@@ -351,7 +394,16 @@ def _dropout_value(value: Any) -> float:
 
 
 def _jsonable_value(value: Any) -> Any:
-    return json.loads(json.dumps(value, default=list, sort_keys=True))
+    def convert(item: Any) -> Any:
+        if is_dataclass(item):
+            return asdict(item)
+        if isinstance(item, (Path, torch.device)):
+            return str(item)
+        if isinstance(item, tuple):
+            return list(item)
+        raise TypeError(type(item).__name__)
+
+    return json.loads(json.dumps(value, default=convert, sort_keys=True))
 
 
 def _require_under(path: Path, root: Path, label: str) -> None:

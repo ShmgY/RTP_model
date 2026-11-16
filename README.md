@@ -48,9 +48,13 @@ run_dataset_frontend(
 )
 ```
 
-The selected variant is recorded in `run_manifest.json`. Use separate output
-directories (for example, include `small` or `large` in the path) when running
-both variants.
+The selected variant and an `experiment_snapshot.json` are recorded in each
+result directory. The snapshot contains the effective RTP parameters, source
+and seed-library hashes and contents, repetition seed, and chunk settings. On
+rerun, matching snapshots resume by validating and skipping completed chunks;
+a changed or missing snapshot starts a new timestamped sibling directory and
+preserves the earlier result. Use separate output directories (for example,
+include `small` or `large` in the path) when running both variants.
 
 Poisson inputs are generated deterministically by chunk immediately before
 simulation; the input rasters are not duplicated on disk. The runner records
@@ -94,7 +98,12 @@ fc_snn = build_bptt_model(
 
 `train_and_select_bptt_checkpoint(...)` requires an available CUDA device and a
 cache produced from the formal repetition split. It selects hyperparameters
-and epochs using validation only; it does not evaluate held-out test data.
+and epochs using validation only; it does not evaluate held-out test data. A
+full model, dataset, training-config, and input-cache snapshot is stored with
+each run. Matching snapshots reuse a completed checkpoint or continue after
+the last fully completed hyperparameter candidate; an interrupted candidate is
+restarted from its beginning. A changed or missing snapshot starts a new
+timestamped sibling result directory and preserves the earlier run.
 `export_bptt_hidden_counts(...)` exports the frozen CM-SNN or FC-SNN CD hidden
 counts for the classical ML interfaces.
 
