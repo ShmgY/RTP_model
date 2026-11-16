@@ -92,6 +92,9 @@ def build_spifly_associative_model(
         input_amplitude=float(settings["input_amplitude"]),
         normalize_pre_rate=bool(settings["normalize_pre_rate"]),
         seed=int(seed),
+        input_threshold=float(settings.get("input_threshold", 1.0)),
+        hidden_threshold=float(settings.get("hidden_threshold", 1.0)),
+        output_threshold=float(settings.get("output_threshold", 1.0)),
     )
     return model.to(device) if device is not None else model
 
@@ -116,6 +119,9 @@ class SpiFlyAssociativeSNN(nn.Module):
         input_amplitude: float,
         normalize_pre_rate: bool,
         seed: int,
+        input_threshold: float = 1.0,
+        hidden_threshold: float = 1.0,
+        output_threshold: float = 1.0,
     ) -> None:
         super().__init__()
         torch.manual_seed(int(seed))
@@ -130,16 +136,31 @@ class SpiFlyAssociativeSNN(nn.Module):
         if input_weight_min < 0.0 or input_weight_max <= input_weight_min:
             raise ValueError("Random sparse input weights must have a positive range")
 
+        # Consume the same initialization draws as the original FlyModel_snn:
+        # Xavier input/readout weights followed by default hidden/output
+        # recurrent Linear weights. Those recurrent weights are fixed below,
+        # but their initialization determines the subsequent noise RNG stream.
+        initial_input = nn.Linear(n_inputs, hidden_dim, bias=False)
+        initial_readout = nn.Linear(hidden_dim, n_outputs, bias=False)
+        nn.init.xavier_uniform_(initial_input.weight)
+        nn.init.xavier_uniform_(initial_readout.weight)
+        nn.Linear(hidden_dim, hidden_dim, bias=False)
+        nn.Linear(n_outputs, n_outputs, bias=False)
+
         self.n_inputs = int(n_inputs)
         self.hidden_dim = int(hidden_dim)
         self.n_outputs = int(n_outputs)
         self.decay_neu = float(decay_neu)
         self.noise_level = float(noise_level)
+        self.hidden_inhibition_factor = float(hidden_inhibition_factor)
         self.associative_learning_rate = float(associative_learning_rate)
         self.associative_weight_decay = float(associative_weight_decay)
         self.input_amplitude = float(input_amplitude)
         self.normalize_pre_rate = bool(normalize_pre_rate)
         self.seed = int(seed)
+        self.input_threshold_value = float(input_threshold)
+        self.hidden_threshold_value = float(hidden_threshold)
+        self.output_threshold_value = float(output_threshold)
 
         random = np.random.RandomState(self.seed)
         sparse_weights = np.zeros((self.hidden_dim, self.n_inputs), dtype=np.float32)
@@ -160,9 +181,9 @@ class SpiFlyAssociativeSNN(nn.Module):
 
         self.register_buffer("input_weight", torch.as_tensor(sparse_weights))
         self.register_buffer("hidden_inhibition", torch.as_tensor(inhibition))
-        self.register_buffer("input_threshold", torch.ones(self.n_inputs))
-        self.register_buffer("hidden_threshold", torch.ones(self.hidden_dim))
-        self.register_buffer("output_threshold", torch.ones(self.n_outputs))
+        self.register_buffer("input_threshold", torch.full((self.n_inputs,), self.input_threshold_value))
+        self.register_buffer("hidden_threshold", torch.full((self.hidden_dim,), self.hidden_threshold_value))
+        self.register_buffer("output_threshold", torch.full((self.n_outputs,), self.output_threshold_value))
         self.associative_weight = nn.Parameter(torch.zeros(self.n_outputs, self.hidden_dim), requires_grad=False)
 
     @torch.no_grad()
@@ -179,7 +200,10 @@ class SpiFlyAssociativeSNN(nn.Module):
         for time_index in range(time_steps):
             hidden_current = F.linear(input_spikes[:, :, time_index].to(torch.float32), self.input_weight)
             if hidden_spikes is not None:
-                hidden_current = hidden_current + F.linear(hidden_spikes, self.hidden_inhibition)
+                recurrent = (self.hidden_inhibition_factor / self.hidden_dim) * (
+                    hidden_spikes.sum(dim=1, keepdim=True) - hidden_spikes
+                )
+                hidden_current = hidden_current - recurrent
             hidden_membrane, hidden_spikes = self._lif_step(
                 hidden_current, hidden_membrane, self.hidden_threshold
             )
@@ -223,7 +247,10 @@ class SpiFlyAssociativeSNN(nn.Module):
                 )
                 hidden_current = F.linear(input_spikes, self.input_weight)
                 if hidden_spikes is not None:
-                    hidden_current = hidden_current + F.linear(hidden_spikes, self.hidden_inhibition)
+                    recurrent = (self.hidden_inhibition_factor / self.hidden_dim) * (
+                        hidden_spikes.sum(dim=1, keepdim=True) - hidden_spikes
+                    )
+                    hidden_current = hidden_current - recurrent
                 hidden_membrane, hidden_spikes = self._lif_step(
                     hidden_current, hidden_membrane, self.hidden_threshold
                 )

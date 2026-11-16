@@ -6,7 +6,7 @@ import csv
 from pathlib import Path
 from typing import Any, Mapping
 
-from .activity_efficiency import ACTIVITY_METRICS, ACTIVITY_MODELS
+from .activity_efficiency import ACTIVITY_MODELS
 
 
 DATASET_COLUMNS = (
@@ -175,39 +175,50 @@ def write_table_iii(
 
 
 def render_table_iv(scores: Mapping[str, Mapping[str, Mapping[str, Mapping[str, float]]]]) -> str:
-    """Render raw neuron activity with percentages relative to FC-SNN."""
+    """Render Table IV percentages relative to the FC-SNN reference."""
     lines = [
         r"\begin{table}[t]",
         r"\centering",
-        r"\caption{Held-out neuron activity of the frontends relative to the fully connected SNN.}",
+        r"\caption{Relative activity of the frontends across datasets, normalized within each dataset to the FC-SNN. RTP is shown with both implementations (RTP-small and RTP-large), together with the connectivity-matched SNN. The FC-SNN is the 100\% reference. RDA-equivalent and CD-equivalent columns report per-neuron activity relative to the corresponding FC-SNN layer, while Total reports the combined activity across both hidden populations relative to the FC-SNN total.}",
         r"\label{tab:frontend-neuron-activity}",
         r"\begin{tabular}{llrrr}",
         r"\toprule",
-        r"Dataset & Activity & RTP-small & CM-SNN & FC-SNN \\",
+        r"Dataset & Frontend & \multicolumn{2}{c}{Per-neuron activity} & \shortstack{Total activity\\(\% of FC-SNN total)} \\",
+        r" & & \multicolumn{2}{c}{(\% of FC-SNN layer)} & \\",
+        r"\cmidrule(lr){3-4}",
+        r" & & RDA-eq. & CD-eq. & \\",
         r"\midrule",
     ]
     for dataset_index, (dataset_id, dataset_label) in enumerate(DATASET_COLUMNS):
         if dataset_index:
             lines.append(r"\midrule")
-        for metric, metric_label, _units in ACTIVITY_METRICS:
-            cells = [dataset_label, metric_label]
-            for frontend, _frontend_label in ACTIVITY_MODELS:
-                try:
-                    value = scores[dataset_id][frontend][metric]
-                    mean, std = float(value["mean"]), float(value["std"])
-                    relative = float(value["relative_mean_percent"])
-                except (KeyError, TypeError, ValueError) as error:
-                    raise ValueError("Missing Table IV activity for " + dataset_id + "/" + frontend + "/" + metric) from error
-                cells.append("{0:.2f} $\\pm$ {1:.2f} ({2:.1f}\\%)".format(mean, std, relative))
+        for frontend_index, (frontend, frontend_label) in enumerate(ACTIVITY_MODELS[:-1]):
+            try:
+                rda = float(scores[dataset_id][frontend]["R_RDA_per_neuron_per_s"]["relative_mean_percent"])
+                cd = float(scores[dataset_id][frontend]["R_CD_per_neuron_per_s"]["relative_mean_percent"])
+                total = float(scores[dataset_id][frontend]["R_soma_per_s"]["relative_mean_percent"])
+            except (KeyError, TypeError, ValueError) as error:
+                raise ValueError("Missing Table IV activity for " + dataset_id + "/" + frontend) from error
+            dataset_cell = dataset_label if frontend_index == 0 else ""
+            cells = (
+                dataset_cell, frontend_label,
+                _format_activity_percent(rda), _format_activity_percent(cd),
+                _format_activity_percent(total),
+            )
             lines.append(" & ".join(cells) + r" \\")
     lines.extend([
         r"\bottomrule",
         r"\end{tabular}",
         r"\vspace{1mm}",
-        r"\parbox{0.97\linewidth}{\footnotesize Activity is measured on the held-out test split and averaged over five repetitions. Each cell reports mean $\pm$ sample SD; the percentage in parentheses is relative to the FC-SNN mean for that dataset and activity, which is the 100\% reference. RDA/CD activity is summed across neurons and divided by presentation time; the layer-specific rows are additionally divided by the number of neurons in that layer.}",
+        r"\parbox{0.97\linewidth}{\footnotesize Activity is measured on the held-out test split and averaged over five repetitions. FC-SNN is the 100\% reference within each dataset. RDA/CD-equivalent activity is the per-neuron firing rate relative to the corresponding FC-SNN layer; total activity is combined RDA+CD activity relative to the FC-SNN total.}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
+
+
+def _format_activity_percent(value: float) -> str:
+    """Match the paper table precision: two decimals below 1%, one otherwise."""
+    return "{0:.2f}".format(value) if value < 1.0 else "{0:.1f}".format(value)
 
 
 def write_table_iv(
@@ -222,15 +233,17 @@ def write_table_iv(
     csv_path = destination / "table_iv_neuron_activity.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
-        writer.writerow(("dataset_id", "frontend", "metric", "mean", "std", "relative_mean_percent", "relative_std_percent"))
+        writer.writerow(("dataset_id", "frontend", "rda_equivalent_percent", "cd_equivalent_percent", "total_activity_percent"))
         for dataset_id, _dataset_label in DATASET_COLUMNS:
             for frontend, _frontend_label in ACTIVITY_MODELS:
-                for metric, _metric_label, _units in ACTIVITY_METRICS:
-                    value = scores[dataset_id][frontend][metric]
-                    writer.writerow((
-                        dataset_id, frontend, metric, value["mean"], value["std"],
-                        value["relative_mean_percent"], value["relative_std_percent"],
-                    ))
+                if frontend == "fc_snn_bptt":
+                    continue
+                writer.writerow((
+                    dataset_id, frontend,
+                    scores[dataset_id][frontend]["R_RDA_per_neuron_per_s"]["relative_mean_percent"],
+                    scores[dataset_id][frontend]["R_CD_per_neuron_per_s"]["relative_mean_percent"],
+                    scores[dataset_id][frontend]["R_soma_per_s"]["relative_mean_percent"],
+                ))
     return {"latex": tex_path, "csv": csv_path}
 
 

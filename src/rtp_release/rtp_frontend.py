@@ -111,6 +111,7 @@ def simulate_rtp_frontend(
     config: RTPFrontendConfig,
     *,
     cpp_build_directory: str | Path,
+    local_mismatch: dict[str, np.ndarray] | None = None,
 ) -> RTPFrontendResult:
     """Simulate one independent sample chunk using the formal RTP dynamics.
 
@@ -128,6 +129,7 @@ def simulate_rtp_frontend(
         amp,
         defaultclock,
         farad,
+        get_device,
         ms,
         pA,
         prefs,
@@ -174,7 +176,10 @@ def simulate_rtp_frontend(
     rda.H = 0.0
     rda.gate = 0.0
     rda.tau_rda = config.rda_tau_ms * ms
-    rda.v_th = config.rda_threshold_v * volt
+    if local_mismatch is None:
+        rda.v_th = config.rda_threshold_v * volt
+    else:
+        rda.v_th = np.tile(local_mismatch["rda_threshold_v"], n_samples) * volt
 
     reset = NeuronGroup(
         n_samples,
@@ -201,7 +206,10 @@ def simulate_rtp_frontend(
         input_group, rda, model="w : 1 (constant)", on_pre="H_post += w"
     )
     input_to_rda.connect(j="i")
-    input_to_rda.w = config.input_accumulator_increment
+    if local_mismatch is None:
+        input_to_rda.w = config.input_accumulator_increment
+    else:
+        input_to_rda.w = np.tile(local_mismatch["input_accumulator_increment"], n_samples)
     rda_to_reset = Synapses(
         rda, reset, model="w : amp (constant)", on_pre="I_syn_post += w"
     )
@@ -275,10 +283,13 @@ def simulate_rtp_frontend(
     cd.overlap_max = config.cd_overlap_max_pA * pA
     cd.g_branch = config.cd_branch_conductance_pA_per_v * pA / volt
     cd.g_soma = config.cd_soma_conductance_pA_per_v * pA / volt
-    cd.v_th = config.cd_threshold_v * volt
+    if local_mismatch is None:
+        cd.v_th = config.cd_threshold_v * volt
+    else:
+        cd.v_th = np.tile(local_mismatch["cd_threshold_v"], n_samples) * volt
     cd.refractory_period = config.cd_refractory_ms * ms
     delay_a, delay_b = _connect_delay_bank(
-        rda, cd, layout, n_samples, n_subnets, n_channels, config
+        rda, cd, layout, n_samples, n_subnets, n_channels, config, local_mismatch
     )
 
     rda_monitor = SpikeMonitor(rda, record=False)
@@ -306,16 +317,21 @@ def simulate_rtp_frontend(
         n_features,
         config.dt_ms,
     )
-    return RTPFrontendResult(
+    result = RTPFrontendResult(
         cd_counts=counts,
         cd_events=events,
         feature_layout=layout,
         rda_spike_counts=np.asarray(rda_monitor.count, dtype=np.int64),
         reset_spike_counts=np.asarray(reset_monitor.count, dtype=np.int64),
     )
+    # The formal runner commonly isolates a chunk in its own worker process,
+    # while the DM pipeline simulates small and large variants in one process.
+    # Reinitialize standalone state so a second independent network can run.
+    get_device().reinit()
+    return result
 
 
-def _connect_delay_bank(rda, cd, layout, n_samples, n_subnets, n_channels, config):
+def _connect_delay_bank(rda, cd, layout, n_samples, n_subnets, n_channels, config, local_mismatch=None):
     from brian2 import Synapses, ms, pA
 
     pre_a, post_a, delays_a = [], [], []
@@ -336,11 +352,19 @@ def _connect_delay_bank(rda, cd, layout, n_samples, n_subnets, n_channels, confi
     branch_a = Synapses(rda, cd, model="w : amp (constant)", on_pre="I_a_post += w")
     branch_a.connect(i=np.asarray(pre_a, dtype=np.int32), j=np.asarray(post_a, dtype=np.int32))
     branch_a.delay = np.asarray(delays_a, dtype=np.float64) * ms
-    branch_a.w = config.cd_branch_input_pA * pA
+    if local_mismatch is None:
+        branch_a.w = config.cd_branch_input_pA * pA
+    else:
+        physical = np.asarray(local_mismatch["cd_branch_a_input_pA"], dtype=np.float64)
+        branch_a.w = np.tile(physical, n_samples) * pA
     branch_b = Synapses(rda, cd, model="w : amp (constant)", on_pre="I_b_post += w")
     branch_b.connect(i=np.asarray(pre_b, dtype=np.int32), j=np.asarray(post_b, dtype=np.int32))
     branch_b.delay = np.asarray(delays_b, dtype=np.float64) * ms
-    branch_b.w = config.cd_branch_input_pA * pA
+    if local_mismatch is None:
+        branch_b.w = config.cd_branch_input_pA * pA
+    else:
+        physical = np.asarray(local_mismatch["cd_branch_b_input_pA"], dtype=np.float64)
+        branch_b.w = np.tile(physical, n_samples) * pA
     return branch_a, branch_b
 
 

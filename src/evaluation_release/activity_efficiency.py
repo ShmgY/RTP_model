@@ -9,6 +9,7 @@ import numpy as np
 
 ACTIVITY_MODELS = (
     ("rtp_small", "RTP-small"),
+    ("rtp_large", "RTP-large"),
     ("cm_snn_bptt", "CM-SNN"),
     ("fc_snn_bptt", "FC-SNN"),
 )

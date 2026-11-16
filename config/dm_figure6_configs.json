@@ -1,0 +1,163 @@
+{
+  "schema": "dm_figure6_table5_v1",
+  "dataset_id": "drosophila_melanogaster_olfactory",
+  "dataset_protocol": {
+    "exclude_odorant_id": 0,
+    "class_count": 18,
+    "split_counts": {
+      "train": 270,
+      "validation": 90,
+      "test": 90
+    },
+    "per_class_split_counts": {
+      "train": 15,
+      "validation": 5,
+      "test": 5
+    },
+    "split_source": "dataset/drosophila_melanogaster_olfactory/trial_splits.csv"
+  },
+  "analog_to_spiking_encoder": {
+    "implementation": "current_driven_lif",
+    "gain_mA_per_V": 0.01,
+    "integration_dt_ms": 0.1,
+    "source_sample_hold_ms": 5.0,
+    "membrane_tau_ms": 500.0,
+    "refractory_ms": 0.2,
+    "capacitance_fF": 99.956,
+    "threshold_V": 1.0,
+    "input_transform": "max(-voltage, 0)",
+    "n_subnets": 1,
+    "shared_raster_for_rtp_variants": true
+  },
+  "rtp_frontend": {
+    "dt_ms": 0.1,
+    "duration_ms": 5000.0,
+    "n_subnets": 1,
+    "pair_strides": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "delay_min_ms": -125.0,
+    "delay_max_ms": 122.5,
+    "small_delay_step_ms": 2.5,
+    "large_delay_step_ms": 1.25,
+    "rda_tau_ms": 20.0,
+    "rda_threshold_v": -0.05,
+    "input_accumulator_increment": 1.0,
+    "reset_depth_scale_v": 10000.0,
+    "reset_depth_epsilon": 1e-09,
+    "capacitance_fF": 99.956,
+    "reset_tau_ms": 3.0,
+    "reset_bias_pA": 0.2,
+    "reset_threshold_v": 1.0,
+    "rda_to_reset_pA": 0.27,
+    "cd_branch_tau_ms": 2.7,
+    "cd_smooth_tau_ms": 6.75,
+    "cd_branch_input_pA": 150.0,
+    "cd_branch_conductance_pA_per_v": 30.0,
+    "cd_activation_scale_v": 1.0,
+    "cd_activation_threshold": 0.0,
+    "cd_activation_exponent": 1.0,
+    "cd_activation_max": 1.0,
+    "cd_overlap_gain_pA": 25.0,
+    "cd_overlap_max_pA": 20.0,
+    "cd_soma_conductance_pA_per_v": 11.0,
+    "cd_threshold_v": 0.75,
+    "cd_refractory_ms": 100.0,
+    "large_delay_max_ms": 123.75,
+    "archive_sample_interval_ms": 5.0
+  },
+  "rtp_associative_readout": {
+    "decay": 0.999,
+    "noise_std": 0.01,
+    "threshold": 1.0,
+    "learning_rate": 0.3,
+    "weight_decay": 0.03,
+    "normalize_pre_rate": true,
+    "epochs": 10,
+    "presentation_batch_size": 18,
+    "presentation_order": "one_example_per_class_per_batch"
+  },
+  "spifly_random_sparse_associative": {
+    "random_seed_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "hidden_dim": 1000,
+    "input_connection_probability": 0.2,
+    "input_weight_min": 0.0,
+    "input_weight_max": 0.2,
+    "decay_neu": 0.99,
+    "noise_level": 0.01,
+    "hidden_inhibition_factor": 50.0,
+    "input_amplitude": 5200.0,
+    "associative_learning_rate": 1.0,
+    "associative_weight_decay": 0.01,
+    "normalize_pre_rate": true,
+    "epochs": 10,
+    "presentation_batch_size": 18,
+    "input_threshold": 1.0,
+    "hidden_threshold": 1.0,
+    "output_threshold": 1.0
+  },
+  "spifly_bptt": {
+    "implementation": "original_SpiFly_FlyModel_snn_BPTT",
+    "hidden_dim": 1000,
+    "decay_neu": 0.99,
+    "noise_level": 0.01,
+    "input_amplitude": 5200.0,
+    "hidden_inhibition_factor": 0.0,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0,
+    "epochs": 10,
+    "presentation_batch_size": 18,
+    "input_preprocessing": "-5200 * analog_trace",
+    "optimizer": "Adam on input_to_hidden and hidden_to_output weights",
+    "random_seed_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "input_connection_probability": 0.2,
+    "input_weight_min": 0.0,
+    "input_weight_max": 0.2,
+    "input_threshold": 1.0,
+    "hidden_threshold": 1.0,
+    "output_threshold": 1.0,
+    "optimizer_beta1": 0.9,
+    "optimizer_beta2": 0.999,
+    "optimizer_epsilon": 1e-08,
+    "loss": "cross_entropy_on_summed_output_spikes"
+  },
+  "result_protocol": {
+    "test_evaluation": "after each training presentation",
+    "figure_summary": "median and interquartile range across ten seeds",
+    "table_epochs": [
+      1,
+      10
+    ],
+    "table_summary": "median [25th, 75th percentile] across ten seeds"
+  },
+  "historical_provenance": {
+    "validated_source_run": "revision_km_spifly_RTP_20261105",
+    "historical_encoder_manifest": "metadata/encoder_manifest.json",
+    "historical_result_manifest": "metadata/result_manifest.json"
+  }
+}
