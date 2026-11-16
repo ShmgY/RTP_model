@@ -1,3 +1,0 @@
--r requirements-ml.txt
-jupyterlab>=4.0
-ipykernel>=6.25

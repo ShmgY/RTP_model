@@ -11,16 +11,16 @@ pair-delay grid (pair strides and delay bounds/step).
 
 Use Python 3.10 or newer. Install the PyTorch build that matches the target
 machine using the [official selector](https://pytorch.org/get-started/locally/),
-then install this repository and its optional tools:
+then install the unified dependencies and this repository:
 
 ```bash
+python -m pip install -r requirements.txt
 python -m pip install -e .
-python -m pip install -e '.[ml,notebook,dev]'
 ```
 
-`requirements.txt`, `requirements-ml.txt`, `requirements-notebook.txt`, and `requirements-dev.txt` list the
-pip requirements for source-checkout workflows. Install the repository in
-editable mode so its top-level configs and datasets remain available at runtime.
+`requirements.txt` contains the dependencies for source, notebook, ML, and
+development workflows. Install the repository in editable mode so its
+top-level configs and datasets remain available at runtime.
 PyTorch is listed as a project dependency; installing it separately first lets
 users select the correct CPU/CUDA wheel. A standalone wheel is not a supported
 deployment format because runtime configs and datasets are repository assets.
