@@ -13,6 +13,11 @@ from .lif_architectures import (
     build_bptt_model,
 )
 from .poisson_input_cache import BPTTPoissonInputCache, load_bptt_poisson_input_cache
+from .random_projection import (
+    RandomProjectionLIFExpansion,
+    build_random_projection_model,
+    save_random_projection_matrix,
+)
 from .training import (
     bptt_fixed_hyperparameter_config,
     bptt_selected_hyperparameters,
@@ -22,8 +27,10 @@ from .training import (
 
 __all__ = [
     "BPTTArchitectureSpec", "BPTTExperimentConfig", "BPTTPoissonInputCache", "DENSE",
-    "FORMAL_SPARSE_INIT", "GraphedBPTTModel", "LIFBPTTClassifier", "TOPOLOGY_LOCAL_SPARSE_INIT", "TOPOLOGY_MATCHED",
+    "FORMAL_SPARSE_INIT", "GraphedBPTTModel", "LIFBPTTClassifier", "RandomProjectionLIFExpansion",
+    "TOPOLOGY_LOCAL_SPARSE_INIT", "TOPOLOGY_MATCHED",
     "bptt_fixed_hyperparameter_config", "bptt_selected_hyperparameters", "build_bptt_architecture_spec",
     "build_bptt_model", "default_bptt_training_config", "load_bptt_experiment_config",
-    "load_bptt_poisson_input_cache", "train_and_select_bptt_checkpoint",
+    "load_bptt_poisson_input_cache", "save_random_projection_matrix", "build_random_projection_model",
+    "train_and_select_bptt_checkpoint",
 ]

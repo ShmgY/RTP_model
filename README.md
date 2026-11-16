@@ -59,13 +59,15 @@ configuration hash in each run manifest.
 
 ## BPTT network interface
 
-`src/bptt_release/` contains the GPU BPTT trainer and the two formal networks:
-CM-SNN (`topology_matched`), which follows the selected RTP pair/delay
-connectivity, and FC-SNN (`dense`), which uses dense connections at the same
-layer widths. Their settings and the training grid are in
-`config/bptt_experiment_configs.json`. BPTT currently reads a prepared Poisson
-cache; the cache generation and notebook orchestration are the next pipeline
-step.
+`src/bptt_release/` contains the GPU BPTT trainer, two trainable networks, and
+one fixed random-projection baseline. CM-SNN (`topology_matched`) follows the
+selected RTP pair/delay connectivity; FC-SNN (`dense`) uses dense connections
+at the same layer widths. Their settings and the training grid are in
+`config/bptt_experiment_configs.json`. The same config also defines the fixed
+random-projection LIF expansion: its seeded Xavier matrix maps the subnet input
+to the selected RTP CD width and is shared across repetitions. BPTT currently
+reads a prepared Poisson cache; cache generation and notebook orchestration are
+the next pipeline step.
 
 Training uses the separate `cuda_graphs.py` accelerator by default. It captures
 the fixed-size training forward/backward pass and pads the final partial batch
