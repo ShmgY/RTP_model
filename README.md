@@ -67,6 +67,11 @@ layer widths. Their settings and the training grid are in
 cache; the cache generation and notebook orchestration are the next pipeline
 step.
 
+Training uses the separate `cuda_graphs.py` accelerator by default. It captures
+the fixed-size training forward/backward pass and pads the final partial batch
+for replay; validation remains eager to keep GPU memory use bounded. Set
+`training.accelerator.enabled` to `false` in the config to disable graph capture.
+
 ```python
 from bptt_release import load_bptt_experiment_config, build_bptt_model
 

@@ -35,6 +35,10 @@
     "weight_decays": [0.0, 0.0001],
     "hidden_to_output_dropouts": [0.0, 0.15, 0.3, 0.45],
     "device": "cuda:0",
+    "accelerator": {
+      "type": "cuda_graphs",
+      "enabled": true
+    },
     "progress": true,
     "deterministic": true
   }

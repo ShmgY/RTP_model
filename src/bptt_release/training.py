@@ -33,6 +33,7 @@ def default_bptt_training_config() -> dict[str, Any]:
         "weight_decays": (0.0, 1.0e-4),
         "hidden_to_output_dropouts": (0.0, 0.15, 0.30, 0.45),
         "device": "cuda:0",
+        "accelerator": {"type": "cuda_graphs", "enabled": True},
         "progress": True,
         "deterministic": True,
     }
@@ -102,6 +103,13 @@ def train_and_select_bptt_checkpoint(
             hidden_to_output_dropout=float(dropout),
             sparse_init_mode=sparse_init_mode,
         )
+        accelerator = cfg["accelerator"]
+        if accelerator.get("enabled", False):
+            if accelerator.get("type") != "cuda_graphs":
+                raise ValueError("Unsupported BPTT accelerator: " + str(accelerator.get("type")))
+            from .cuda_graphs import GraphedBPTTModel
+
+            model = GraphedBPTTModel(model, train_batch_size=int(cfg["batch_size"]))
         optimizer = torch.optim.AdamW(model.parameters(), lr=float(learning_rate), weight_decay=float(weight_decay))
         best_epoch, best_validation, best_state = 0, -float("inf"), None
         epoch_rows = []

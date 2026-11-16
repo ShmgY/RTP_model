@@ -1,6 +1,7 @@
 """GPU BPTT models and training for the formal CM-SNN/FC-SNN comparison."""
 
 from .config import BPTTExperimentConfig, load_bptt_experiment_config
+from .cuda_graphs import GraphedBPTTModel
 from .lif_architectures import (
     DENSE,
     FORMAL_SPARSE_INIT,
@@ -21,7 +22,7 @@ from .training import (
 
 __all__ = [
     "BPTTArchitectureSpec", "BPTTExperimentConfig", "BPTTPoissonInputCache", "DENSE",
-    "FORMAL_SPARSE_INIT", "LIFBPTTClassifier", "TOPOLOGY_LOCAL_SPARSE_INIT", "TOPOLOGY_MATCHED",
+    "FORMAL_SPARSE_INIT", "GraphedBPTTModel", "LIFBPTTClassifier", "TOPOLOGY_LOCAL_SPARSE_INIT", "TOPOLOGY_MATCHED",
     "bptt_fixed_hyperparameter_config", "bptt_selected_hyperparameters", "build_bptt_architecture_spec",
     "build_bptt_model", "default_bptt_training_config", "load_bptt_experiment_config",
     "load_bptt_poisson_input_cache", "train_and_select_bptt_checkpoint",
