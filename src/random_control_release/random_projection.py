@@ -153,7 +153,7 @@ def export_random_projection_counts(
     dataset_id: str,
     repetition_id: int,
     batch_size: int = 32,
-    device: str | torch.device = "cuda:0",
+    device: str | torch.device = "cpu",
 ) -> Path:
     """Project a prepared Poisson cache and save aligned per-neuron counts."""
     if batch_size < 1:
