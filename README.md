@@ -135,6 +135,8 @@ It creates the RTP and random-projection archives, writes separate RF and
 RBF-SVM tables, fits the four associative readouts, evaluates previously
 trained BPTT checkpoints without retraining, and includes the first Table IV
 migration for held-out RDA/CD neuron activity and ratios relative to FC-SNN.
+`ml_release` contains classical readouts; shared activity summaries and table
+formatting live in `evaluation_release`.
 Set `MODEL_RELEASE_BPTT_RUN_ROOT` to the completed run directory under
 `results/` containing `bptt/cache/` and `bptt/training/`. Tables and per-repeat
 metrics are written under the selected `results/table_ii_pipeline/<RUN_TAG>/`

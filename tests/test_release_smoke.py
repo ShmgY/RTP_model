@@ -20,7 +20,7 @@ from bptt_release.poisson_input_cache import (  # noqa: E402
     prepare_bptt_poisson_input_cache,
 )
 from feature_expansion_release.associative_learning import AssociativeLearningReadout  # noqa: E402
-from ml_release.table_formatting import render_accuracy_table  # noqa: E402
+from evaluation_release import render_accuracy_table  # noqa: E402
 from rtp_release.poisson_inputs import generate_sensor_poisson_chunk  # noqa: E402
 from rtp_release.seed_library import load_seed_library  # noqa: E402
 
