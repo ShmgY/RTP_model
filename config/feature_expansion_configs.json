@@ -24,5 +24,16 @@
     "epochs": 10,
     "presentation_order": "one_example_per_class_per_batch",
     "random_seed_source": "config/formal_experiment_seed_library.json"
+  },
+  "associative_readout": {
+    "learning_rate": 1.0,
+    "weight_decay": 0.01,
+    "normalize_pre_rate": true,
+    "supported_frontends": [
+      "preprocessed_poisson",
+      "random_projection",
+      "rtp",
+      "drosophila_random_sparse"
+    ]
   }
 }

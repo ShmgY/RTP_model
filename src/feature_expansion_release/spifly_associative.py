@@ -17,6 +17,42 @@ DEFAULT_CONFIG = REPO_ROOT / "config" / "feature_expansion_configs.json"
 _DATASET_REGISTRY = REPO_ROOT / "config" / "dataset_registry.json"
 
 
+@torch.no_grad()
+def encode_drosophila_analog_traces(
+    traces: np.ndarray | torch.Tensor,
+    *,
+    seed: int,
+    input_amplitude: float = 5200.0,
+    decay_neu: float = 0.99,
+    noise_level: float = 0.01,
+    threshold: float = 1.0,
+    device: str | torch.device = "cpu",
+) -> torch.Tensor:
+    """Encode analog receptor traces with the Spi-Fly noisy LIF input layer."""
+    values = torch.as_tensor(traces, dtype=torch.float32, device=device)
+    if values.ndim != 3 or values.shape[1] != 5 or values.shape[2] < 1:
+        raise ValueError("traces must have shape [sample, 5 receptors, time_steps]")
+    if not torch.isfinite(values).all():
+        raise ValueError("Drosophila analog traces contain non-finite values")
+    if input_amplitude <= 0 or not 0.0 < decay_neu < 1.0 or noise_level < 0 or threshold <= 0:
+        raise ValueError("Invalid analog-to-spike encoder parameters")
+
+    generator = torch.Generator(device=values.device)
+    generator.manual_seed(int(seed))
+    membrane = torch.zeros(values.shape[:2], dtype=torch.float32, device=values.device)
+    spike_steps = []
+    for time_index in range(values.shape[2]):
+        membrane = decay_neu * membrane - input_amplitude * values[:, :, time_index]
+        if noise_level:
+            membrane = membrane + torch.randn(
+                membrane.shape, dtype=membrane.dtype, device=membrane.device, generator=generator
+            ) * noise_level
+        spikes = membrane.gt(threshold).to(membrane.dtype)
+        membrane = (membrane * (1.0 - spikes)).clamp_min(0.0)
+        spike_steps.append(spikes)
+    return torch.stack(spike_steps, dim=2)
+
+
 def load_spifly_associative_config(
     *, path: str | Path = DEFAULT_CONFIG,
 ) -> dict[str, Any]:
@@ -128,6 +164,27 @@ class SpiFlyAssociativeSNN(nn.Module):
         self.register_buffer("hidden_threshold", torch.ones(self.hidden_dim))
         self.register_buffer("output_threshold", torch.ones(self.n_outputs))
         self.associative_weight = nn.Parameter(torch.zeros(self.n_outputs, self.hidden_dim), requires_grad=False)
+
+    @torch.no_grad()
+    def forward_encoded_spikes(self, input_spikes: torch.Tensor) -> torch.Tensor:
+        """Run the random-sparse layers on [batch, input, time] binary spikes."""
+        if input_spikes.ndim != 3 or input_spikes.shape[1] != self.n_inputs or input_spikes.shape[2] < 1:
+            raise ValueError("input_spikes must have shape [batch, n_inputs, time_steps]")
+        if not torch.isfinite(input_spikes).all() or torch.any((input_spikes != 0) & (input_spikes != 1)):
+            raise ValueError("input_spikes must contain only finite binary values")
+        batch_size, _, time_steps = input_spikes.shape
+        hidden_membrane = input_spikes.new_zeros((batch_size, self.hidden_dim), dtype=torch.float32)
+        hidden_spikes = None
+        hidden_counts = input_spikes.new_zeros((batch_size, self.hidden_dim), dtype=torch.float32)
+        for time_index in range(time_steps):
+            hidden_current = F.linear(input_spikes[:, :, time_index].to(torch.float32), self.input_weight)
+            if hidden_spikes is not None:
+                hidden_current = hidden_current + F.linear(hidden_spikes, self.hidden_inhibition)
+            hidden_membrane, hidden_spikes = self._lif_step(
+                hidden_current, hidden_membrane, self.hidden_threshold
+            )
+            hidden_counts += hidden_spikes
+        return hidden_counts
 
     def forward(
         self,

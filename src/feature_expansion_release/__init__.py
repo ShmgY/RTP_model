@@ -8,19 +8,31 @@ from .random_projection import (
     export_random_projection_counts,
     save_random_projection_matrix,
 )
+from .associative_learning import (
+    AssociativeFeatureSet,
+    AssociativeLearningReadout,
+    build_associative_readout,
+    load_associative_features,
+)
 from .spifly_associative import (
     SpiFlyAssociativeSNN,
     build_spifly_associative_model,
+    encode_drosophila_analog_traces,
     load_spifly_associative_config,
 )
 
 __all__ = [
     "RandomProjectionLIFExpansion",
+    "AssociativeFeatureSet",
+    "AssociativeLearningReadout",
     "DrosophilaOlfactoryDataset",
     "SpiFlyAssociativeSNN",
     "build_random_projection_model",
+    "build_associative_readout",
     "build_spifly_associative_model",
     "export_random_projection_counts",
+    "encode_drosophila_analog_traces",
+    "load_associative_features",
     "load_drosophila_olfactory_dataset",
     "load_feature_expansion_config",
     "load_spifly_associative_config",

@@ -81,6 +81,23 @@ included Drosophila melanogaster olfactory dataset and fixed split are under
 `config/feature_expansion_configs.json`; official data-generation and model
 repetition seeds are in `config/formal_experiment_seed_library.json`.
 
+The associative readout shares one count-vector interface across four frozen
+frontends: preprocessed Poisson input, random projection, RTP (`small` or
+`large`), and Drosophila random-sparse hidden counts. Use
+`load_associative_features(frontend, path, split_source=...)` to obtain aligned
+features, labels, sample IDs, and splits. RTP accepts its run directory and
+requires the matching prepared source archive as `split_source`, since RTP
+chunks do not duplicate split labels. Poisson rasters are summed over time;
+the other sources already contain per-neuron counts.
+
+For Drosophila analog traces, `encode_drosophila_analog_traces(...)` reproduces
+the noisy LIF input encoder with an explicit seed. Feed those spikes to
+`SpiFlyAssociativeSNN.forward_encoded_spikes(...)` to obtain random-sparse
+hidden counts, then pass any frontend's count matrix to
+`AssociativeLearningReadout.update(features, labels)` and use the returned
+class scores for prediction. The encoder seed and associative settings are in
+`config/feature_expansion_configs.json` and the formal seed library.
+
 Training uses the separate `cuda_graphs.py` accelerator by default. It captures
 the fixed-size training forward/backward pass and pads the final partial batch
 for replay; validation remains eager to keep GPU memory use bounded. Set
