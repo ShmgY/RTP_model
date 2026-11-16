@@ -60,17 +60,18 @@ class CDEvents:
 
 @dataclass(frozen=True)
 class RTPFrontendResult:
-    """The RTP frontend outputs and spike-count summaries for one chunk."""
+    """The RTP frontend outputs plus in-memory spike summaries for one chunk."""
 
     cd_counts: np.ndarray
     cd_events: tuple[CDEvents, ...]
+    rda_events: tuple[CDEvents, ...]
     feature_layout: tuple[tuple[int, int, float], ...]
     rda_spike_counts: np.ndarray
     reset_spike_counts: np.ndarray
 
 
-def pack_cd_events(events: tuple[CDEvents, ...]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Pack sample-local sparse events for durable, non-pickled NPZ storage."""
+def pack_spike_events(events: tuple[CDEvents, ...]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Pack sample-local sparse spike events for durable NPZ storage."""
     offsets = np.zeros(len(events) + 1, dtype=np.int64)
     for sample_index, event in enumerate(events):
         offsets[sample_index + 1] = offsets[sample_index] + event.feature_indices.size
@@ -79,6 +80,11 @@ def pack_cd_events(events: tuple[CDEvents, ...]) -> tuple[np.ndarray, np.ndarray
     feature_indices = np.concatenate([event.feature_indices for event in events]).astype(np.int32, copy=False)
     time_steps = np.concatenate([event.time_steps for event in events]).astype(np.int32, copy=False)
     return offsets, feature_indices, time_steps
+
+
+def pack_cd_events(events: tuple[CDEvents, ...]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Backward-compatible name for packing sparse CD events."""
+    return pack_spike_events(events)
 
 
 def make_pair_delay_layout(
@@ -292,7 +298,7 @@ def simulate_rtp_frontend(
         rda, cd, layout, n_samples, n_subnets, n_channels, config, local_mismatch
     )
 
-    rda_monitor = SpikeMonitor(rda, record=False)
+    rda_monitor = SpikeMonitor(rda, record=True)
     reset_monitor = SpikeMonitor(reset, record=False)
     cd_monitor = SpikeMonitor(cd, record=True)
     Network(
@@ -317,11 +323,19 @@ def simulate_rtp_frontend(
         n_features,
         config.dt_ms,
     )
+    rda_counts, rda_events = _collect_cd_output(
+        np.asarray(rda_monitor.i, dtype=np.int64),
+        np.asarray(rda_monitor.t / ms, dtype=np.float64),
+        n_samples,
+        n_subnets * n_channels,
+        config.dt_ms,
+    )
     result = RTPFrontendResult(
         cd_counts=counts,
         cd_events=events,
+        rda_events=rda_events,
         feature_layout=layout,
-        rda_spike_counts=np.asarray(rda_monitor.count, dtype=np.int64),
+        rda_spike_counts=rda_counts,
         reset_spike_counts=np.asarray(reset_monitor.count, dtype=np.int64),
     )
     # The formal runner commonly isolates a chunk in its own worker process,

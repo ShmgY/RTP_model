@@ -10,6 +10,7 @@ from .data import (
     prepare_formal_static_source,
 )
 from .frontend_runner import create_timestamped_result_dir, run_dataset_frontend
+from .notebook_pipeline import run_or_load_formal_rtp
 from .rtp_frontend import RTPFrontendConfig, RTPFrontendResult, simulate_rtp_frontend
 from .seed_library import PoissonSeedLibrary, load_seed_library
 
@@ -27,5 +28,6 @@ __all__ = (
     "prepare_formal_dataset_source",
     "prepare_formal_static_source",
     "run_dataset_frontend",
+    "run_or_load_formal_rtp",
     "simulate_rtp_frontend",
 )

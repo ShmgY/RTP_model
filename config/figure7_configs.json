@@ -234,7 +234,7 @@
     "model_seed": 20260730
   },
   "outputs": {
-    "root": "results/figure7_subnet_count",
+    "root": "results/full_model_release/<RUN_TAG>/figure7_subnet_count",
     "frontend_archives": "frontends/{dataset}/n{N}/repeat_{rep}/sigma_{sigma}.npz",
     "readout_summary": "tables/figure7_subnet_count_results.csv",
     "figure": "figures/figure7_rtp_subnet_count.png"

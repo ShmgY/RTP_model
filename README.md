@@ -150,9 +150,8 @@ FC-SNN (`dense`) uses dense connections at the same layer widths. Their
 settings and the training grid are in `config/bptt_experiment_configs.json`.
 `runners/prepare_bptt_cache.py` builds the formal Poisson cache from a prepared
 source archive. The same source archive can be shared with the RTP frontend;
-the BPTT cache uses the configured 50 ms input window and deterministic seed
-keys. `runners/train_bptt.py` starts validation-selected training for either
-architecture.
+the BPTT cache uses the configured input window and deterministic seed keys.
+`runners/train_bptt.py` starts validation-selected training for either architecture.
 
 Random-control frontends live separately in `src/random_control_release/`.
 The random-projection LIF expansion maps the subnet input to the selected RTP

@@ -16,7 +16,7 @@ from random_control_release import (
     build_spifly_associative_model,
     load_drosophila_olfactory_dataset,
 )
-from rtp_release.rtp_frontend import RTPFrontendConfig, pack_cd_events, simulate_rtp_frontend
+from rtp_release.rtp_frontend import RTPFrontendConfig, pack_spike_events, simulate_rtp_frontend
 from .results import render_figure6_and_table5
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -87,7 +87,7 @@ def _atomic_npz(path: Path, **arrays: np.ndarray) -> None:
     temporary.replace(path)
 
 
-def encode_dm_inputs(*, force: bool = False, config_path: str | Path = CONFIG_PATH) -> Path:
+def encode_dm_inputs(*, force: bool = False, config_path: str | Path = CONFIG_PATH, result_root: str | Path = RESULT_ROOT) -> Path:
     """Encode repository DM voltage traces to the configured shared LIF raster."""
     from brian2 import (
         Network, NeuronGroup, SpikeMonitor, TimedArray, amp, defaultclock,
@@ -97,7 +97,8 @@ def encode_dm_inputs(*, force: bool = False, config_path: str | Path = CONFIG_PA
     config = load_dm_config(config_path)
     dataset = load_drosophila_olfactory_dataset()
     _validate_config_against_dataset(config, dataset)
-    destination = RESULT_ROOT / "inputs" / "dm_analog_lif_spikes.npz"
+    result_root = Path(result_root)
+    destination = result_root / "inputs" / "dm_analog_lif_spikes.npz"
     if destination.is_file() and not force:
         with np.load(destination, allow_pickle=False) as saved:
             saved_metadata = json.loads(str(saved["metadata_json"].item()))
@@ -201,6 +202,7 @@ def _rtp_config(config: dict[str, Any], variant: str) -> RTPFrontendConfig:
 
 def simulate_dm_rtp(
     variant: str, *, force: bool = False, config_path: str | Path = CONFIG_PATH,
+    result_root: str | Path = RESULT_ROOT,
 ) -> Path:
     """Simulate one DM RTP size from the new repo's encoded input archive."""
     if variant not in ("small", "large"):
@@ -208,8 +210,9 @@ def simulate_dm_rtp(
     config = load_dm_config(config_path)
     dataset = load_drosophila_olfactory_dataset()
     _validate_config_against_dataset(config, dataset)
-    raster_path = encode_dm_inputs(config_path=config_path)
-    output = RESULT_ROOT / "archives" / f"dm_rtp_{variant}.npz"
+    result_root = Path(result_root)
+    raster_path = encode_dm_inputs(config_path=config_path, result_root=result_root)
+    output = result_root / "archives" / f"dm_rtp_{variant}.npz"
     if output.is_file() and not force:
         with np.load(output, allow_pickle=False) as archive:
             stored_metadata = json.loads(str(archive["metadata_json"].item()))
@@ -231,9 +234,10 @@ def simulate_dm_rtp(
     rtp_config = _rtp_config(config, variant)
     with tempfile.TemporaryDirectory(prefix=f"dm_rtp_{variant}_") as build_directory:
         result = simulate_rtp_frontend(rasters, rtp_config, cpp_build_directory=Path(build_directory) / "cpp")
-    event_offsets, event_features, event_steps = pack_cd_events(result.cd_events)
+    event_offsets, event_features, event_steps = pack_spike_events(result.cd_events)
+    rda_offsets, rda_features, rda_steps = pack_spike_events(result.rda_events)
     metadata = {
-        "schema": "dm_rtp_frontend_archive_v1",
+        "schema": "dm_rtp_sparse_spike_archive_v2",
         "dataset_id": config["dataset_id"],
         "variant": variant,
         "config": {field.name: getattr(rtp_config, field.name) for field in fields(RTPFrontendConfig)},
@@ -245,15 +249,16 @@ def simulate_dm_rtp(
         targets=dataset.targets,
         labels=dataset.odorant_ids,
         split_ids=dataset.split_ids,
-        cd_counts=result.cd_counts.astype(np.uint16, copy=False),
-        cd_binary=(result.cd_counts > 0).astype(np.uint8),
-        rda_counts=result.rda_spike_counts.reshape(len(dataset.sample_ids), -1),
-        reset_counts=result.reset_spike_counts.reshape(len(dataset.sample_ids), -1),
         event_offsets=event_offsets,
         event_feature_indices=event_features,
         event_time_steps=event_steps,
-        time_steps=np.asarray(int(round(rtp_config.duration_ms / float(config["rtp_frontend"]["archive_sample_interval_ms"]))), dtype=np.int32),
+        rda_event_offsets=rda_offsets,
+        rda_event_feature_indices=rda_features,
+        rda_event_time_steps=rda_steps,
+        time_steps=np.asarray(int(round(rtp_config.duration_ms / rtp_config.dt_ms)), dtype=np.int32),
+        dt_ms=np.asarray(rtp_config.dt_ms, dtype=np.float32),
         n_inputs=np.asarray(result.cd_counts.shape[1], dtype=np.int32),
+        n_rda=np.asarray(result.rda_spike_counts.shape[1], dtype=np.int32),
         metadata_json=np.asarray(json.dumps(metadata, sort_keys=True)),
     )
     return output
@@ -453,12 +458,12 @@ def _run_spifly_associative(dataset, seed: int, output: Path, config: dict[str, 
     })
 
 
-def _run_spifly_bptt(dataset, seed: int, output: Path, config: dict[str, Any], device: torch.device) -> None:
+def _run_spifly_bptt(dataset, seed: int, output: Path, config: dict[str, Any], device: torch.device, result_root: Path) -> None:
     from .spifly_bptt import train_spifly_bptt
 
     result = train_spifly_bptt(dataset, seed=seed, config=config["spifly_bptt"], device=device)
     result["dataset_source_sha256"] = _sha256(REPO_ROOT / "dataset" / "drosophila_melanogaster_olfactory" / "original" / "drosophila_melanogaster_olfactory_traces.npz")
-    _write_run(RESULT_ROOT / "bptt_pretraining" / f"seed_{seed}.json", {
+    _write_run(result_root / "bptt_pretraining" / f"seed_{seed}.json", {
         "seed": seed,
         "test": result["initial_test_accuracy"],
     })
@@ -467,41 +472,42 @@ def _run_spifly_bptt(dataset, seed: int, output: Path, config: dict[str, Any], d
 
 def run_dm_pipeline(
     *, device: str = "cpu", force: bool = False, include_rtp_simulation: bool = True,
-    config_path: str | Path = CONFIG_PATH,
+    config_path: str | Path = CONFIG_PATH, result_root: str | Path = RESULT_ROOT,
 ) -> dict[str, Path]:
     """Run all DM stages, persisting each stage before downstream loading."""
     config = load_dm_config(config_path)
     dataset = load_drosophila_olfactory_dataset()
     _validate_config_against_dataset(config, dataset)
-    config_root = RESULT_ROOT
+    result_root = Path(result_root)
+    config_root = result_root
     config_root.mkdir(parents=True, exist_ok=True)
     (config_root / "experiment_config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     source_hash = _sha256(REPO_ROOT / "dataset" / "drosophila_melanogaster_olfactory" / "original" / "drosophila_melanogaster_olfactory_traces.npz")
     split_hash = _sha256(REPO_ROOT / "dataset" / "drosophila_melanogaster_olfactory" / "trial_splits.csv")
-    manifest_path = RESULT_ROOT / "run_manifest.json"
+    manifest_path = result_root / "run_manifest.json"
     if manifest_path.is_file() and not force:
         previous = json.loads(manifest_path.read_text(encoding="utf-8"))
         if previous.get("config") != config or previous.get("dataset_source_sha256") != source_hash or previous.get("split_sha256") != split_hash:
             raise ValueError("Existing DM run manifest does not match current config/data; set force=True")
-    encode_dm_inputs(force=force, config_path=config_path)
+    encode_dm_inputs(force=force, config_path=config_path, result_root=result_root)
     archive_paths = {}
     for variant in ("small", "large"):
-        archive_path = RESULT_ROOT / "archives" / f"dm_rtp_{variant}.npz"
+        archive_path = result_root / "archives" / f"dm_rtp_{variant}.npz"
         if archive_path.is_file() and not force:
             # Reuse only after the archive validates against current config and input raster.
-            archive_path = simulate_dm_rtp(variant, config_path=config_path)
+            archive_path = simulate_dm_rtp(variant, config_path=config_path, result_root=result_root)
         else:
             if not include_rtp_simulation:
                 raise FileNotFoundError(
                     "DM RTP archive is missing and include_rtp_simulation=False: " + str(archive_path)
                 )
-            archive_path = simulate_dm_rtp(variant, force=force, config_path=config_path)
+            archive_path = simulate_dm_rtp(variant, force=force, config_path=config_path, result_root=result_root)
         archive_paths[variant] = archive_path
 
     torch_device = torch.device(device)
     for variant in ("small", "large"):
         for seed in config["spifly_bptt"]["random_seed_ids"]:
-            output = RESULT_ROOT / "runs" / ("rtp_" + variant) / f"seed_{seed}.json"
+            output = result_root / "runs" / ("rtp_" + variant) / f"seed_{seed}.json"
             if output.is_file() and not force:
                 previous = json.loads(output.read_text(encoding="utf-8"))
                 if (previous.get("config") != config["rtp_associative_readout"]
@@ -512,7 +518,7 @@ def run_dm_pipeline(
             else:
                 _run_rtp_associative(dataset, archive_paths[variant], variant, int(seed), output, config, torch_device)
     for seed in config["spifly_bptt"]["random_seed_ids"]:
-        output = RESULT_ROOT / "runs" / "spifly" / f"seed_{seed}.json"
+        output = result_root / "runs" / "spifly" / f"seed_{seed}.json"
         if output.is_file() and not force:
             previous = json.loads(output.read_text(encoding="utf-8"))
             if (previous.get("config") != config["spifly_random_sparse_associative"]
@@ -522,8 +528,8 @@ def run_dm_pipeline(
         else:
             _run_spifly_associative(dataset, int(seed), output, config, torch_device)
     for seed in config["spifly_bptt"]["random_seed_ids"]:
-        output = RESULT_ROOT / "runs" / "bptt" / f"seed_{seed}.json"
-        pretraining_path = RESULT_ROOT / "bptt_pretraining" / f"seed_{seed}.json"
+        output = result_root / "runs" / "bptt" / f"seed_{seed}.json"
+        pretraining_path = result_root / "bptt_pretraining" / f"seed_{seed}.json"
         if output.is_file() and not force:
             previous = json.loads(output.read_text(encoding="utf-8"))
             if (previous.get("config") != config["spifly_bptt"]
@@ -533,18 +539,18 @@ def run_dm_pipeline(
             if not pretraining_path.is_file():
                 _write_run(pretraining_path, {"seed": int(seed), "test": previous["initial_test_accuracy"]})
         else:
-            _run_spifly_bptt(dataset, int(seed), output, config, torch_device)
+            _run_spifly_bptt(dataset, int(seed), output, config, torch_device, result_root)
 
     paths = render_figure6_and_table5(
-        RESULT_ROOT,
-        pretraining_root=RESULT_ROOT / "bptt_pretraining",
+        result_root,
+        pretraining_root=result_root / "bptt_pretraining",
     )
     manifest = {
         "schema": "dm_figure6_table5_run_v1",
         "config": config,
         "dataset_source_sha256": source_hash,
         "split_sha256": split_hash,
-        "input_raster_sha256": _sha256(RESULT_ROOT / "inputs" / "dm_analog_lif_spikes.npz"),
+        "input_raster_sha256": _sha256(result_root / "inputs" / "dm_analog_lif_spikes.npz"),
         "rtp_archive_sha256": {variant: _sha256(path) for variant, path in archive_paths.items()},
         "seed_ids": config["spifly_bptt"]["random_seed_ids"],
         "outputs": {key: str(path.relative_to(REPO_ROOT)) for key, path in paths.items()},

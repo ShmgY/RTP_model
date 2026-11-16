@@ -170,13 +170,27 @@ def _read_archive(path: Path, feature_key: str) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(path)
     with np.load(path, allow_pickle=False) as archive:
-        required = (feature_key, "targets", "sample_ids")
+        event_encoded_cd = (
+            feature_key == "cd_counts"
+            and all(key in archive.files for key in (
+                "n_cd", "cd_event_offsets", "cd_event_feature_indices", "cd_event_time_steps",
+            ))
+        )
+        required = ("targets", "sample_ids") + (() if event_encoded_cd else (feature_key,))
         missing = [key for key in required if key not in archive.files]
         if missing:
             raise ValueError(str(path) + " is missing " + ", ".join(missing))
         metadata = json.loads(str(archive["metadata_json"].item())) if "metadata_json" in archive.files else {}
+        if event_encoded_cd:
+            features = _counts_from_sparse_events(
+                np.asarray(archive["cd_event_offsets"]),
+                np.asarray(archive["cd_event_feature_indices"]),
+                int(archive["n_cd"].item()),
+            )
+        else:
+            features = np.asarray(archive[feature_key])
         item = {
-            "features": np.asarray(archive[feature_key]),
+            "features": features,
             "targets": np.asarray(archive["targets"], dtype=np.int64),
             "sample_ids": np.asarray(archive["sample_ids"], dtype=np.int64),
             "split_ids": np.asarray(archive["split_ids"], dtype=np.int8) if "split_ids" in archive.files else None,
@@ -196,6 +210,26 @@ def _read_archive(path: Path, feature_key: str) -> dict[str, Any]:
     if not np.isfinite(item["features"]).all():
         raise ValueError("Feature matrix contains non-finite values: " + str(path))
     return item
+
+
+def _counts_from_sparse_events(
+    offsets: np.ndarray, feature_indices: np.ndarray, n_features: int,
+) -> np.ndarray:
+    """Derive per-sample spike counts from sample-packed sparse events."""
+    offsets = np.asarray(offsets, dtype=np.int64)
+    feature_indices = np.asarray(feature_indices, dtype=np.int64)
+    if offsets.ndim != 1 or offsets.size < 2 or offsets[0] != 0 or offsets[-1] != feature_indices.size:
+        raise ValueError("Invalid sample-packed sparse spike offsets")
+    if n_features < 1 or np.any(np.diff(offsets) < 0):
+        raise ValueError("Invalid sparse spike feature dimensions")
+    if np.any((feature_indices < 0) | (feature_indices >= n_features)):
+        raise ValueError("Sparse spike feature index is outside the declared layer width")
+    counts = np.zeros((offsets.size - 1, n_features), dtype=np.uint32)
+    for sample_index, (start, stop) in enumerate(zip(offsets[:-1], offsets[1:])):
+        counts[sample_index] = np.bincount(
+            feature_indices[start:stop], minlength=n_features,
+        ).astype(np.uint32, copy=False)
+    return counts
 
 
 def _validate_archive_identity(

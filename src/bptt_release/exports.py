@@ -1,4 +1,4 @@
-"""Export hidden CD-count features from frozen formal BPTT checkpoints."""
+"""Export hidden RDA/CD spike counts from frozen formal BPTT checkpoints."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def export_bptt_hidden_counts(
     device: str | torch.device = "cuda:0",
     batch_size: int = 32,
 ) -> Path:
-    """Run a frozen BPTT model and save its CD hidden counts with split IDs."""
+    """Run a frozen BPTT model and save per-neuron RDA/CD counts with split IDs."""
     if architecture not in _ARCHITECTURES:
         raise ValueError("architecture must be topology_matched or dense")
     if batch_size < 1:
@@ -68,15 +68,17 @@ def export_bptt_hidden_counts(
     model.load_state_dict(payload["state_dict"], strict=True)
     model.eval()
 
-    rows = []
+    rda_rows, cd_rows = [], []
     with torch.inference_mode():
         for start in range(0, cache.spikes.shape[0], batch_size):
             spikes = torch.as_tensor(cache.spikes[start:start + batch_size], device=torch_device)
-            _, hidden_counts = model.forward_with_hidden_counts(spikes)
-            rows.append(hidden_counts.cpu().numpy())
-    counts = np.concatenate(rows, axis=0).astype(np.uint16, copy=False)
+            _, hidden_counts = model.forward_with_layer_counts(spikes)
+            rda_rows.append(hidden_counts["rda"].cpu().numpy())
+            cd_rows.append(hidden_counts["cd"].cpu().numpy())
+    rda_counts = np.concatenate(rda_rows, axis=0).astype(np.uint16, copy=False)
+    cd_counts = np.concatenate(cd_rows, axis=0).astype(np.uint16, copy=False)
     metadata = {
-        "schema": "formal_bptt_hidden_count_archive_v1",
+        "schema": "formal_bptt_layer_count_archive_v2",
         "dataset_id": cache.dataset_id,
         "architecture": architecture,
         "repetition_id": cache.repetition_id,
@@ -84,7 +86,8 @@ def export_bptt_hidden_counts(
         "input_cache": str(cache_file),
         "checkpoint": str(checkpoint_file),
         "feature_key": "cd_counts",
-        "feature_width": int(counts.shape[1]),
+        "layer_count_keys": {"rda": "rda_counts", "cd": "cd_counts"},
+        "layer_widths": {"rda": int(rda_counts.shape[1]), "cd": int(cd_counts.shape[1])},
         "source_cache_metadata": cache.metadata,
     }
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -92,7 +95,8 @@ def export_bptt_hidden_counts(
     try:
         np.savez_compressed(
             temporary,
-            cd_counts=counts,
+            rda_counts=rda_counts,
+            cd_counts=cd_counts,
             targets=cache.targets,
             split_ids=cache.split_ids,
             sample_ids=cache.sample_ids,

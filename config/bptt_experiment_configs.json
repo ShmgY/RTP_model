@@ -2,10 +2,7 @@
   "schema": "bptt_experiment_configs_v1",
   "input": {
     "rtp_variant": "small",
-    "time_steps": 500,
-    "normalize_rates": true,
-    "rate_min_hz": 100.0,
-    "rate_max_hz": 6000.0
+    "time_steps": 5000
   },
   "lif": {
     "initial_decay": 0.99,

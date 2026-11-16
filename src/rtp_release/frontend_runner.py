@@ -19,7 +19,7 @@ import numpy as np
 from experiment_release.snapshots import prepare_snapshot_directory, sha256_file
 from .data import DATASET_IDS, REPO_ROOT
 from .poisson_inputs import generate_hc_trial_chunk, generate_sensor_poisson_chunk
-from .rtp_frontend import RTPFrontendConfig, pack_cd_events, simulate_rtp_frontend
+from .rtp_frontend import RTPFrontendConfig, pack_spike_events, simulate_rtp_frontend
 from .seed_library import load_seed_library
 
 
@@ -86,6 +86,7 @@ def run_dataset_frontend(
     variant: str = "small",
     seed_library_path: str | Path = SEED_LIBRARY_PATH,
     chunk_size: int = 16,
+    progress: Any | None = None,
 ) -> Path:
     """Generate seeded Poisson chunks and run the RTP frontend for one repetition."""
     if dataset_id not in DATASET_IDS:
@@ -137,11 +138,23 @@ def run_dataset_frontend(
     chunks_dir.mkdir(exist_ok=True)
 
     started_at = time.time()
-    for start in range(0, n_samples, chunk_size):
+    n_chunks = (n_samples + chunk_size - 1) // chunk_size
+    if progress is not None:
+        progress.set_description(
+            "{0} | repetition {1} | {2} | {3}/{4} chunks | {5}".format(
+                dataset_id, repetition_id, variant, 0, n_chunks, run_action,
+            )
+        )
+    for chunk_index, start in enumerate(range(0, n_samples, chunk_size), start=1):
         stop = min(start + chunk_size, n_samples)
         chunk_path = chunks_dir / ("{0:06d}_{1:06d}.npz".format(start, stop))
         if _rtp_chunk_is_valid(chunk_path, source, start, stop):
+            if progress is not None:
+                progress.set_chunk_status(chunk_index, n_chunks, "reused")
+                progress.update(1)
             continue
+        if progress is not None:
+            progress.set_chunk_status(chunk_index, n_chunks, "running")
         _run_chunk_subprocess(
             dataset_id=dataset_id,
             source_path=source_path,
@@ -153,9 +166,13 @@ def run_dataset_frontend(
             start=start,
             stop=stop,
         )
+        if progress is not None:
+            progress.set_chunk_status(chunk_index, n_chunks, "complete")
+            progress.update(1)
 
     manifest = {
         "schema": "formal_rtp_run_v1",
+        "archive_schema": "sparse_spike_events_v1",
         "dataset_id": dataset_id,
         "variant": variant,
         "repetition_id": int(repetition_id),
@@ -184,21 +201,40 @@ def _rtp_chunk_is_valid(path: Path, source: Any, start: int, stop: int) -> bool:
         return False
     try:
         with np.load(path, allow_pickle=False) as archive:
-            required = ("sample_ids", "targets", "cd_counts", "cd_binary")
+            required = (
+                "sample_ids", "targets", "n_cd", "n_rda", "time_steps", "dt_ms",
+                "cd_event_offsets", "cd_event_feature_indices", "cd_event_time_steps",
+                "rda_event_offsets", "rda_event_feature_indices", "rda_event_time_steps",
+            )
             if any(name not in archive.files for name in required):
                 return False
             sample_ids = np.asarray(archive["sample_ids"])
             targets = np.asarray(archive["targets"])
-            counts = np.asarray(archive["cd_counts"])
-            binary = np.asarray(archive["cd_binary"])
+            n_cd = int(archive["n_cd"].item())
+            n_rda = int(archive["n_rda"].item())
+            time_steps = int(archive["time_steps"].item())
+            dt_ms = float(archive["dt_ms"].item())
+            cd_offsets = np.asarray(archive["cd_event_offsets"])
+            cd_features = np.asarray(archive["cd_event_feature_indices"])
+            cd_steps = np.asarray(archive["cd_event_time_steps"])
+            rda_offsets = np.asarray(archive["rda_event_offsets"])
+            rda_features = np.asarray(archive["rda_event_feature_indices"])
+            rda_steps = np.asarray(archive["rda_event_time_steps"])
             return (
                 sample_ids.shape == (stop - start,)
                 and targets.shape == sample_ids.shape
                 and np.array_equal(sample_ids, source["sample_ids"][start:stop])
                 and np.array_equal(targets, source["targets"][start:stop])
-                and counts.ndim == 2
-                and counts.shape[0] == stop - start
-                and binary.shape == counts.shape
+                and n_cd > 0 and n_rda > 0 and time_steps > 0 and np.isfinite(dt_ms) and dt_ms > 0
+                and cd_offsets.shape == (stop - start + 1,)
+                and rda_offsets.shape == (stop - start + 1,)
+                and cd_offsets[0] == 0 and cd_offsets[-1] == cd_features.size == cd_steps.size
+                and rda_offsets[0] == 0 and rda_offsets[-1] == rda_features.size == rda_steps.size
+                and np.all(np.diff(cd_offsets) >= 0) and np.all(np.diff(rda_offsets) >= 0)
+                and np.all((cd_features >= 0) & (cd_features < n_cd))
+                and np.all((rda_features >= 0) & (rda_features < n_rda))
+                and np.all((cd_steps >= 0) & (cd_steps < time_steps))
+                and np.all((rda_steps >= 0) & (rda_steps < time_steps))
             )
     except (OSError, ValueError, KeyError):
         return False
@@ -309,18 +345,22 @@ def _run_worker(
             config,
             cpp_build_directory=build_dir,
         )
-        event_offsets, event_features, event_steps = pack_cd_events(result.cd_events)
+        cd_offsets, cd_features, cd_steps = pack_spike_events(result.cd_events)
+        rda_offsets, rda_features, rda_steps = pack_spike_events(result.rda_events)
         np.savez_compressed(
             output_path,
             sample_ids=poisson.sample_ids,
             targets=poisson.labels,
-            cd_counts=result.cd_counts,
-            cd_binary=(result.cd_counts > 0).astype(np.uint8),
-            rda_spike_counts=result.rda_spike_counts.reshape(len(poisson.sample_ids), -1),
-            reset_spike_counts=result.reset_spike_counts.reshape(len(poisson.sample_ids), -1),
-            cd_event_offsets=event_offsets,
-            cd_event_feature_indices=event_features,
-            cd_event_time_steps=event_steps,
+            n_cd=np.asarray(result.cd_counts.shape[1], dtype=np.int32),
+            n_rda=np.asarray(result.rda_spike_counts.shape[1], dtype=np.int32),
+            time_steps=np.asarray(int(round(config.duration_ms / config.dt_ms)), dtype=np.int32),
+            dt_ms=np.asarray(config.dt_ms, dtype=np.float32),
+            cd_event_offsets=cd_offsets,
+            cd_event_feature_indices=cd_features,
+            cd_event_time_steps=cd_steps,
+            rda_event_offsets=rda_offsets,
+            rda_event_feature_indices=rda_features,
+            rda_event_time_steps=rda_steps,
         )
     finally:
         shutil.rmtree(build_dir, ignore_errors=True)

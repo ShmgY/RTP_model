@@ -76,16 +76,16 @@ def _local_mismatch(config: RTPFrontendConfig, channels: int, sigma: float, seed
     return output
 
 
-def _load_source(dataset: str, repetition: int) -> tuple[Path, dict[str, np.ndarray]]:
-    path = RESULT_ROOT / "sources" / dataset / f"repeat_{repetition:02d}.npz"
+def _load_source(dataset: str, repetition: int, result_root: Path) -> tuple[Path, dict[str, np.ndarray]]:
+    path = result_root / "sources" / dataset / f"repeat_{repetition:02d}.npz"
     prepare_formal_dataset_source(dataset, repetition_id=repetition, output_path=path)
     with np.load(path, allow_pickle=False) as data:
         return path, {key: np.asarray(data[key]) for key in data.files}
 
 
-def _frontend_archive(cfg: dict, dataset: str, n_subnets: int, repetition: int, sigma: float, source_path: Path, source: dict[str, np.ndarray], force: bool) -> Path:
+def _frontend_archive(cfg: dict, dataset: str, n_subnets: int, repetition: int, sigma: float, source_path: Path, source: dict[str, np.ndarray], force: bool, result_root: Path) -> Path:
     label = "sigma_0" if sigma == 0 else "sigma_0p2"
-    output = RESULT_ROOT / "frontends" / dataset / f"n{n_subnets}" / f"repeat_{repetition:02d}" / f"{label}.npz"
+    output = result_root / "frontends" / dataset / f"n{n_subnets}" / f"repeat_{repetition:02d}" / f"{label}.npz"
     config = _frontend_config(cfg, dataset, n_subnets)
     fingerprint = json.loads(json.dumps({"source_sha256": _digest(source_path), "config": {name: getattr(config, name) for name in config.__dataclass_fields__}, "sigma": sigma, "seed": int(source["repetition_seed"])}))
     if output.is_file() and not force:
@@ -155,17 +155,18 @@ def _fit_evaluate(clean: dict, varied: dict, cfg: dict) -> dict:
     return results
 
 
-def run_figure7(*, force: bool = False, config_path: str | Path = CONFIG_PATH) -> dict[str, Path]:
+def run_figure7(*, force: bool = False, config_path: str | Path = CONFIG_PATH, result_root: str | Path = RESULT_ROOT) -> dict[str, Path]:
     """Run all configured frontend conditions, RF/SVM evaluations, and Figure 7."""
     cfg = load_config(config_path)
-    RESULT_ROOT.mkdir(parents=True, exist_ok=True)
+    result_root = Path(result_root)
+    result_root.mkdir(parents=True, exist_ok=True)
     rows = []
     for dataset in cfg["datasets"]:
         for repetition in cfg["repetitions"]:
-            source_path, source = _load_source(dataset, int(repetition))
+            source_path, source = _load_source(dataset, int(repetition), result_root)
             for n_subnets in cfg["subnet_counts"]:
                 archive_by_sigma = {
-                    sigma: _frontend_archive(cfg, dataset, int(n_subnets), int(repetition), float(sigma), source_path, source, force)
+                    sigma: _frontend_archive(cfg, dataset, int(n_subnets), int(repetition), float(sigma), source_path, source, force, result_root)
                     for sigma in cfg["perturbation_levels"]
                 }
                 loaded = {}
@@ -176,7 +177,7 @@ def run_figure7(*, force: bool = False, config_path: str | Path = CONFIG_PATH) -
                 for family, item in scores.items():
                     for sigma, accuracy in item["accuracy"].items():
                         rows.append({"dataset": dataset, "repetition": repetition, "n_subnets": n_subnets, "readout": family, "sigma": float(sigma), "accuracy": accuracy, "validation_accuracy": item["validation_accuracy"], "selected_parameters": json.dumps(item["selected"], sort_keys=True)})
-    tables = RESULT_ROOT / "tables"
+    tables = result_root / "tables"
     tables.mkdir(parents=True, exist_ok=True)
     summary_path = tables / "figure7_subnet_count_results.csv"
     with summary_path.open("w", newline="", encoding="utf-8") as stream:
@@ -194,7 +195,7 @@ def run_figure7(*, force: bool = False, config_path: str | Path = CONFIG_PATH) -
         writer.writeheader()
         for (dataset, n, readout, sigma), values in sorted(grouped.items()):
             writer.writerow({"dataset": dataset, "n_subnets": n, "readout": readout, "sigma": sigma, "repetitions": len(values), "mean_accuracy": float(np.mean(values)), "std_accuracy": float(np.std(values, ddof=1))})
-    figure_path = render_figure7(rows, RESULT_ROOT / "figures")
+    figure_path = render_figure7(rows, result_root / "figures")
     return {"figure": figure_path, "table_repetitions": summary_path, "table_mean_std": aggregate_path}
 
 

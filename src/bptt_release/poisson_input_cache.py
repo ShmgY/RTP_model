@@ -72,10 +72,9 @@ def prepare_bptt_poisson_input_cache(
 ) -> BPTTPoissonInputCache:
     """Build a deterministic BPTT cache from the same prepared source as RTP.
 
-    BPTT uses the configured 50 ms presentation window (`time_steps` at RTP
-    `dt_ms`). HC retains its fixed per-class/split trial identity; sensor inputs
-    use their immutable raw row IDs. Rate normalization, when enabled, is fit
-    on training rows only.
+    BPTT uses the configured presentation window (`time_steps` at RTP `dt_ms`)
+    and the prepared source rates unchanged. HC retains its fixed per-class/split
+    trial identity; sensor inputs use their immutable raw row IDs.
     """
     output = Path(output_path).resolve()
     source = Path(source_path).resolve()
@@ -93,10 +92,6 @@ def prepare_bptt_poisson_input_cache(
     n_subnets = int(_config_value(dataset_config, "RTP_FRONTEND_CONFIG").n_subnets)
     dt_ms = float(_config_value(dataset_config, "RTP_FRONTEND_CONFIG").dt_ms)
     time_steps = int(_config_value(dataset_config, "BPTT_INPUT_TIME_STEPS"))
-    input_cfg = getattr(dataset_config, "input", {})
-    normalize = bool(input_cfg.get("normalize_rates", False))
-    min_hz = float(input_cfg.get("rate_min_hz", 100.0))
-    max_hz = float(input_cfg.get("rate_max_hz", 6000.0))
     if min(n_channels, n_subnets, time_steps) < 1 or dt_ms <= 0:
         raise ValueError("BPTT dimensions and RTP dt_ms must be positive")
 
@@ -132,14 +127,6 @@ def prepare_bptt_poisson_input_cache(
         raise ValueError("Prepared source has invalid rates or split IDs")
     if any(not np.any(split_ids == split) for split in (0, 1, 2)):
         raise ValueError("Prepared source must contain train, validation, and test rows")
-    if normalize:
-        train_rates = rates[split_ids == 0]
-        lower, upper = float(train_rates.min()), float(train_rates.max())
-        if upper > lower:
-            scaled = np.clip((rates - lower) / (upper - lower), 0.0, 1.0)
-        else:
-            scaled = np.zeros_like(rates)
-        rates = (min_hz + scaled * (max_hz - min_hz)).astype(np.float32)
     if np.any(rates * (dt_ms / 1000.0) > 1.0):
         raise ValueError("Configured BPTT rates exceed the Bernoulli-Poisson limit")
 
@@ -172,14 +159,6 @@ def prepare_bptt_poisson_input_cache(
         "presentation_ms": duration_ms,
         "source_path": str(source),
         "source_sha256": source_hash,
-        "normalization": {
-            "enabled": normalize,
-            "fit_scope": "train_rows_only" if normalize else "none",
-            "source_train_min_hz": lower if normalize else None,
-            "source_train_max_hz": upper if normalize else None,
-            "target_min_hz": min_hz if normalize else None,
-            "target_max_hz": max_hz if normalize else None,
-        },
     }
     if output.is_file():
         cached = load_bptt_poisson_input_cache(output)
