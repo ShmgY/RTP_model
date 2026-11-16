@@ -2,7 +2,9 @@
 
 This repository contains the raw inputs and minimal runtime needed for the
 formal RTP frontend experiments on HC, UCI Gas Drift, and UCI Gas Concentration.
-RTP parameter configurations and the experiment notebook will be added later.
+The selected main-experiment RTP frontend parameters (`n_subnets=5`) are in
+`config/rtp_frontend_configs.json`; each dataset entry records its selected
+working point.
 
 ## Data and seeds
 
@@ -22,6 +24,8 @@ Add `src/` to `sys.path`, then import the data and runner functions from
 sources and frontend outputs underneath it:
 
 ```python
+from pathlib import Path
+
 from rtp_release import (
     create_timestamped_result_dir,
     prepare_formal_dataset_source,
@@ -38,9 +42,14 @@ run_dataset_frontend(
     source_path=source,
     output_dir=run_dir / "rtp" / "uci_gas_drift" / "repeat_01",
     repetition_id=1,
-    config_path=selected_rtp_config_path,
+    config_path=Path("config/rtp_frontend_configs.json"),
 )
 ```
+
+The runner selects the matching dataset entry from this shared JSON file.
+The HC, Gas Drift, and Gas Concentration working points are `config52`,
+`task045`, and `task062`, respectively. Subnet-count comparison settings are
+not included here; this file is for the main `n_subnets=5` experiment.
 
 Poisson inputs are generated deterministically by chunk immediately before
 simulation; the input rasters are not duplicated on disk. The runner records

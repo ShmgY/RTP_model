@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import os
 import shutil
 import subprocess
 import sys
 import time
+from dataclasses import fields
 from pathlib import Path
 from typing import Any
 
@@ -27,20 +27,25 @@ RESULTS_ROOT = REPO_ROOT / "results"
 SEED_LIBRARY_PATH = REPO_ROOT / "config" / "formal_poisson_seed_library.json"
 
 
-def load_rtp_config(path: str | Path) -> RTPFrontendConfig:
-    """Load the explicit RTP parameter module selected by the notebook."""
+def load_rtp_config(path: str | Path, dataset_id: str) -> RTPFrontendConfig:
+    """Load one dataset's formal RTP parameters from the shared JSON file."""
     config_path = Path(path).resolve()
     if not config_path.is_file():
         raise FileNotFoundError("RTP config does not exist: " + str(config_path))
-    spec = importlib.util.spec_from_file_location("selected_rtp_config", config_path)
-    if spec is None or spec.loader is None:
-        raise ImportError("Cannot import RTP config: " + str(config_path))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    config = getattr(module, "RTP_FRONTEND_CONFIG", None)
-    if not isinstance(config, RTPFrontendConfig):
-        raise TypeError("RTP config must define RTP_FRONTEND_CONFIG")
-    return config
+    payload = json.loads(config_path.read_text(encoding="utf-8"))
+    try:
+        entry = payload["datasets"][dataset_id]
+        values = dict(entry["parameters"])
+    except (KeyError, TypeError) as error:
+        raise ValueError("RTP config has no valid entry for dataset: " + dataset_id) from error
+    if entry.get("n_subnets") != 5 or values.get("n_subnets") != 5:
+        raise ValueError("Main RTP config must use n_subnets=5 for " + dataset_id)
+    allowed = {field.name for field in fields(RTPFrontendConfig)}
+    unknown = set(values) - allowed
+    if unknown:
+        raise ValueError("Unknown RTP config fields for {0}: {1}".format(dataset_id, sorted(unknown)))
+    values["pair_strides"] = tuple(values["pair_strides"])
+    return RTPFrontendConfig(**values)
 
 
 def create_timestamped_result_dir(label: str = "rtp") -> Path:
@@ -85,7 +90,7 @@ def run_dataset_frontend(
     if output_dir.exists() and any(output_dir.iterdir()):
         raise FileExistsError("Simulation output directory must be new or empty: " + str(output_dir))
 
-    config = load_rtp_config(config_path)
+    config = load_rtp_config(config_path, dataset_id)
     library = load_seed_library(seed_library_path)
     source = np.load(source_path, allow_pickle=False)
     n_samples = int(source["rates_hz"].shape[0])
@@ -198,7 +203,7 @@ def _run_worker(
     sample_ids = np.asarray(source["sample_ids"])
     if not 0 <= start < stop <= rates.shape[0]:
         raise ValueError("Invalid RTP chunk bounds")
-    config = load_rtp_config(config_path)
+    config = load_rtp_config(config_path, dataset_id)
     library = load_seed_library(seed_library_path)
     if dataset_id == "hc_odor_dataset":
         poisson = generate_hc_trial_chunk(
