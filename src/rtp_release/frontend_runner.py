@@ -27,17 +27,23 @@ RESULTS_ROOT = REPO_ROOT / "results"
 SEED_LIBRARY_PATH = REPO_ROOT / "config" / "formal_poisson_seed_library.json"
 
 
-def load_rtp_config(path: str | Path, dataset_id: str) -> RTPFrontendConfig:
-    """Load one dataset's formal RTP parameters from the shared JSON file."""
+def load_rtp_config(
+    path: str | Path, dataset_id: str, variant: str = "small"
+) -> RTPFrontendConfig:
+    """Load one dataset and size variant from the shared RTP config file."""
+    if variant not in ("small", "large"):
+        raise ValueError("variant must be 'small' or 'large'")
     config_path = Path(path).resolve()
     if not config_path.is_file():
         raise FileNotFoundError("RTP config does not exist: " + str(config_path))
     payload = json.loads(config_path.read_text(encoding="utf-8"))
     try:
-        entry = payload["datasets"][dataset_id]
+        entry = payload["datasets"][dataset_id][variant]
         values = dict(entry["parameters"])
     except (KeyError, TypeError) as error:
-        raise ValueError("RTP config has no valid entry for dataset: " + dataset_id) from error
+        raise ValueError(
+            "RTP config has no valid {0} entry for dataset: {1}".format(variant, dataset_id)
+        ) from error
     if entry.get("n_subnets") != 5 or values.get("n_subnets") != 5:
         raise ValueError("Main RTP config must use n_subnets=5 for " + dataset_id)
     allowed = {field.name for field in fields(RTPFrontendConfig)}
@@ -68,6 +74,7 @@ def run_dataset_frontend(
     output_dir: str | Path,
     repetition_id: int,
     config_path: str | Path,
+    variant: str = "small",
     seed_library_path: str | Path = SEED_LIBRARY_PATH,
     chunk_size: int = 16,
 ) -> Path:
@@ -90,7 +97,7 @@ def run_dataset_frontend(
     if output_dir.exists() and any(output_dir.iterdir()):
         raise FileExistsError("Simulation output directory must be new or empty: " + str(output_dir))
 
-    config = load_rtp_config(config_path, dataset_id)
+    config = load_rtp_config(config_path, dataset_id, variant)
     library = load_seed_library(seed_library_path)
     source = np.load(source_path, allow_pickle=False)
     n_samples = int(source["rates_hz"].shape[0])
@@ -111,6 +118,7 @@ def run_dataset_frontend(
             output_path=chunk_path,
             repetition_id=int(repetition_id),
             config_path=config_path,
+            variant=variant,
             seed_library_path=seed_library_path,
             start=start,
             stop=stop,
@@ -120,6 +128,7 @@ def run_dataset_frontend(
     manifest = {
         "schema": "formal_rtp_run_v1",
         "dataset_id": dataset_id,
+        "variant": variant,
         "repetition_id": int(repetition_id),
         "repetition_seed": library.master_seed(int(repetition_id)),
         "source_path": str(source_path.relative_to(REPO_ROOT)),
@@ -146,6 +155,7 @@ def _run_chunk_subprocess(
     output_path: Path,
     repetition_id: int,
     config_path: Path,
+    variant: str,
     seed_library_path: Path,
     start: int,
     stop: int,
@@ -159,6 +169,7 @@ def _run_chunk_subprocess(
         "--output", str(output_path),
         "--repetition", str(repetition_id),
         "--config", str(config_path),
+        "--variant", variant,
         "--seed-library", str(seed_library_path),
         "--start", str(start),
         "--stop", str(stop),
@@ -193,6 +204,7 @@ def _run_worker(
     output_path: Path,
     repetition_id: int,
     config_path: Path,
+    variant: str,
     seed_library_path: Path,
     start: int,
     stop: int,
@@ -203,7 +215,7 @@ def _run_worker(
     sample_ids = np.asarray(source["sample_ids"])
     if not 0 <= start < stop <= rates.shape[0]:
         raise ValueError("Invalid RTP chunk bounds")
-    config = load_rtp_config(config_path, dataset_id)
+    config = load_rtp_config(config_path, dataset_id, variant)
     library = load_seed_library(seed_library_path)
     if dataset_id == "hc_odor_dataset":
         poisson = generate_hc_trial_chunk(
@@ -289,6 +301,7 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--repetition", required=True, type=int)
     parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--variant", choices=("small", "large"), default="small")
     parser.add_argument("--seed-library", type=Path, default=SEED_LIBRARY_PATH)
     parser.add_argument("--chunk-size", type=int, default=16)
     parser.add_argument("--worker", action="store_true")
@@ -308,6 +321,7 @@ def main() -> None:
             output_path=args.output,
             repetition_id=args.repetition,
             config_path=args.config,
+            variant=args.variant,
             seed_library_path=args.seed_library,
             start=args.start,
             stop=args.stop,
@@ -319,6 +333,7 @@ def main() -> None:
         output_dir=args.output,
         repetition_id=args.repetition,
         config_path=args.config,
+        variant=args.variant,
         seed_library_path=args.seed_library,
         chunk_size=args.chunk_size,
     )
