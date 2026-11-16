@@ -13,7 +13,7 @@ from torch.nn import functional as F
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CONFIG = REPO_ROOT / "config" / "feature_expansion_configs.json"
+DEFAULT_CONFIG = REPO_ROOT / "config" / "random_control_configs.json"
 _DATASET_REGISTRY = REPO_ROOT / "config" / "dataset_registry.json"
 
 

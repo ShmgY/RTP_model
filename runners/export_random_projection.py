@@ -9,10 +9,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from feature_expansion_release import (  # noqa: E402
+from random_control_release import (  # noqa: E402
     build_random_projection_model,
     export_random_projection_counts,
-    load_feature_expansion_config,
+    load_random_control_config,
     save_random_projection_matrix,
 )
 
@@ -27,7 +27,7 @@ def main() -> None:
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--batch-size", type=int, default=32)
     args = parser.parse_args()
-    config = load_feature_expansion_config("random_projection")
+    config = load_random_control_config("random_projection")
     variant = str(config["rtp_variant"])
     save_random_projection_matrix(
         args.dataset, args.matrix, seed=int(config["weight_seed"]), rtp_variant=variant,

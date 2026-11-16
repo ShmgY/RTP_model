@@ -154,7 +154,7 @@ the BPTT cache uses the configured 50 ms input window and deterministic seed
 keys. `runners/train_bptt.py` starts validation-selected training for either
 architecture.
 
-Fixed feature frontends live separately in `src/feature_expansion_release/`.
+Random-control frontends live separately in `src/random_control_release/`.
 The random-projection LIF expansion maps the subnet input to the selected RTP
 CD width using a seeded Xavier matrix, shared across repetitions. The Spi-Fly
 path uses a fixed random sparse input projection and lateral inhibition, then
@@ -162,7 +162,7 @@ updates only its associative hidden-to-output weights. Its implementation and
 dataset loader are in `spifly_associative.py` and `drosophila_dataset.py`. The
 included Drosophila melanogaster olfactory dataset and fixed split are under
 `dataset/drosophila_melanogaster_olfactory/`. Settings are in
-`config/feature_expansion_configs.json`; official data-generation and model
+`config/random_control_configs.json`; official data-generation and model
 repetition seeds are in `config/formal_experiment_seed_library.json`.
 
 The associative readout shares one count-vector interface across four frozen
@@ -181,7 +181,7 @@ hidden counts, then pass any frontend's count matrix to
 `AssociativeLearningReadout.update(features, labels)` to update its weights;
 call the module on features to obtain class scores. The encoder seed and
 associative settings are in
-`config/feature_expansion_configs.json` and the formal seed library.
+`config/random_control_configs.json` and the formal seed library.
 
 Training uses the separate `cuda_graphs.py` accelerator by default. It captures
 the fixed-size training forward/backward pass and pads the final partial batch

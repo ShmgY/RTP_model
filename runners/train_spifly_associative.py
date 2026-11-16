@@ -13,7 +13,7 @@ import torch
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from feature_expansion_release import (  # noqa: E402
+from random_control_release import (  # noqa: E402
     build_spifly_associative_model,
     load_drosophila_olfactory_dataset,
     load_spifly_associative_config,

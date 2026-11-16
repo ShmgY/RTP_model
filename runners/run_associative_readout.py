@@ -13,7 +13,7 @@ import torch
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from feature_expansion_release import build_associative_readout, load_associative_features  # noqa: E402
+from random_control_release import build_associative_readout, load_associative_features  # noqa: E402
 
 
 def main() -> None:

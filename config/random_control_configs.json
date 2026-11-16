@@ -1,5 +1,5 @@
 {
-  "schema": "feature_expansion_configs_v1",
+  "schema": "random_control_configs_v1",
   "random_projection": {
     "rtp_variant": "small",
     "weight_seed": 20260907,

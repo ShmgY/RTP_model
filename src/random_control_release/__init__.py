@@ -1,6 +1,6 @@
-"""Feature expansion frontends and the Spi-Fly associative readout."""
+"""Random-control frontends and the Spi-Fly associative readout."""
 
-from .config import load_feature_expansion_config
+from .config import load_random_control_config
 from .drosophila_dataset import DrosophilaOlfactoryDataset, load_drosophila_olfactory_dataset
 from .random_projection import (
     RandomProjectionLIFExpansion,
@@ -34,7 +34,7 @@ __all__ = [
     "encode_drosophila_analog_traces",
     "load_associative_features",
     "load_drosophila_olfactory_dataset",
-    "load_feature_expansion_config",
+    "load_random_control_config",
     "load_spifly_associative_config",
     "save_random_projection_matrix",
 ]
