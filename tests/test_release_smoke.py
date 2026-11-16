@@ -119,7 +119,7 @@ class ReleaseSmokeTests(unittest.TestCase):
         self.assertIn("RTP-large CD count", rf)
 
     def test_full_pipeline_notebook_code_cells_parse(self):
-        notebook = json.loads((ROOT / "notebooks/model_release_experiments.ipynb").read_text(encoding="utf-8"))
+        notebook = json.loads((ROOT / "model_release_experiments.ipynb").read_text(encoding="utf-8"))
         code_cells = [cell for cell in notebook["cells"] if cell["cell_type"] == "code"]
         self.assertGreaterEqual(len(code_cells), 5)
         for cell in code_cells:

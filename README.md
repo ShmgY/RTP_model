@@ -130,7 +130,7 @@ Run the repository smoke checks with `python -m unittest discover -s tests -v`.
 
 For the complete multi-dataset Table II and Table III workflow, launch Jupyter
 from the repository root and run
-[`notebooks/model_release_experiments.ipynb`](notebooks/model_release_experiments.ipynb).
+[`model_release_experiments.ipynb`](model_release_experiments.ipynb).
 It creates the RTP and random-projection archives, writes separate RF and
 RBF-SVM tables, fits the four associative readouts, evaluates previously
 trained BPTT checkpoints without retraining, and includes the first Table IV
