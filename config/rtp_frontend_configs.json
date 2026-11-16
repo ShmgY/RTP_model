@@ -45,18 +45,10 @@
           "cd_threshold_v": 0.75,
           "cd_refractory_ms": 10.0
         },
-        "source_config": [
-          "main_experiments/inputs/formal_configs/rtp/hc_odor_dataset/formal_config.py",
-          "main_experiments/inputs/formal_configs/rtp/formal_config_primary_robustness.py"
-        ]
+        "parameter_provenance": "Selected main-experiment n_subnets=5 working point: config52."
       },
       "large": {
         "working_point": "config52",
-        "source_config": [
-          "main_experiments/inputs/formal_configs/rtp/hc_odor_dataset/formal_config.py",
-          "main_experiments/inputs/formal_configs/rtp/formal_config_primary_robustness.py",
-          "main_experiments/inputs/formal_configs/rtp/hc_odor_dataset/formal_config_large.py (pair-delay grid)"
-        ],
         "n_subnets": 5,
         "parameters": {
           "dt_ms": 0.1,
@@ -92,7 +84,8 @@
           "cd_soma_conductance_pA_per_v": 11.0,
           "cd_threshold_v": 0.75,
           "cd_refractory_ms": 10.0
-        }
+        },
+        "parameter_provenance": "Shares the selected neuron parameters with small; uses the expanded pair-delay grid for the large variant."
       }
     },
     "uci_gas_drift": {
@@ -134,18 +127,10 @@
           "cd_threshold_v": 0.6,
           "cd_refractory_ms": 10.0
         },
-        "source_config": [
-          "main_experiments/inputs/formal_configs/rtp/uci_gas_drift/formal_config.py",
-          "main_experiments/inputs/formal_configs/rtp/formal_config_primary_robustness.py"
-        ]
+        "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task045."
       },
       "large": {
         "working_point": "task045",
-        "source_config": [
-          "main_experiments/inputs/formal_configs/rtp/uci_gas_drift/formal_config.py",
-          "main_experiments/inputs/formal_configs/rtp/formal_config_primary_robustness.py",
-          "main_experiments/inputs/formal_configs/rtp/uci_gas_drift/formal_config_large.py (pair-delay grid)"
-        ],
         "n_subnets": 5,
         "parameters": {
           "dt_ms": 0.1,
@@ -194,7 +179,8 @@
           "cd_soma_conductance_pA_per_v": 11.0,
           "cd_threshold_v": 0.6,
           "cd_refractory_ms": 10.0
-        }
+        },
+        "parameter_provenance": "Shares the selected neuron parameters with small; uses the expanded pair-delay grid for the large variant."
       }
     },
     "uci_drift_concentration": {
@@ -236,18 +222,10 @@
           "cd_threshold_v": 1.8,
           "cd_refractory_ms": 10.0
         },
-        "source_config": [
-          "main_experiments/inputs/formal_configs/rtp/uci_drift_concentration/formal_config.py",
-          "main_experiments/inputs/formal_configs/rtp/formal_config_primary_robustness.py"
-        ]
+        "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task062."
       },
       "large": {
         "working_point": "task062",
-        "source_config": [
-          "main_experiments/inputs/formal_configs/rtp/uci_drift_concentration/formal_config.py",
-          "main_experiments/inputs/formal_configs/rtp/formal_config_primary_robustness.py",
-          "main_experiments/inputs/formal_configs/rtp/uci_drift_concentration/formal_config_large.py (pair-delay grid)"
-        ],
         "n_subnets": 5,
         "parameters": {
           "dt_ms": 0.1,
@@ -296,7 +274,8 @@
           "cd_soma_conductance_pA_per_v": 11.0,
           "cd_threshold_v": 1.8,
           "cd_refractory_ms": 10.0
-        }
+        },
+        "parameter_provenance": "Shares the selected neuron parameters with small; uses the expanded pair-delay grid for the large variant."
       }
     }
   },
