@@ -4,7 +4,8 @@ This repository contains the raw inputs and minimal runtime needed for the
 formal RTP frontend experiments on HC, UCI Gas Drift, and UCI Gas Concentration.
 The main-experiment RTP frontend parameters (`n_subnets=5`) are in
 `config/rtp_frontend_configs.json`. Each dataset has `small` and `large`
-variants; both retain their source-config provenance and can be selected per run.
+variants; they share the selected neuron parameters and differ only in the
+pair-delay grid (pair strides and delay bounds/step).
 
 ## Data and seeds
 

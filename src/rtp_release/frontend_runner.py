@@ -25,6 +25,7 @@ from .seed_library import load_seed_library
 SRC_ROOT = REPO_ROOT / "src"
 RESULTS_ROOT = REPO_ROOT / "results"
 SEED_LIBRARY_PATH = REPO_ROOT / "config" / "formal_poisson_seed_library.json"
+_PAIR_DELAY_GRID_FIELDS = {"pair_strides", "delay_min_ms", "delay_max_ms", "delay_step_ms"}
 
 
 def load_rtp_config(
@@ -38,12 +39,19 @@ def load_rtp_config(
         raise FileNotFoundError("RTP config does not exist: " + str(config_path))
     payload = json.loads(config_path.read_text(encoding="utf-8"))
     try:
-        entry = payload["datasets"][dataset_id][variant]
+        dataset_variants = payload["datasets"][dataset_id]
+        small_parameters = dataset_variants["small"]["parameters"]
+        large_parameters = dataset_variants["large"]["parameters"]
+        entry = dataset_variants[variant]
         values = dict(entry["parameters"])
     except (KeyError, TypeError) as error:
         raise ValueError(
             "RTP config has no valid {0} entry for dataset: {1}".format(variant, dataset_id)
         ) from error
+    all_parameter_names = set(small_parameters) | set(large_parameters)
+    shared_fields = all_parameter_names - _PAIR_DELAY_GRID_FIELDS
+    if any(small_parameters.get(name) != large_parameters.get(name) for name in shared_fields):
+        raise ValueError("Small and large RTP configs may differ only in the pair-delay grid")
     if entry.get("n_subnets") != 5 or values.get("n_subnets") != 5:
         raise ValueError("Main RTP config must use n_subnets=5 for " + dataset_id)
     allowed = {field.name for field in fields(RTPFrontendConfig)}
