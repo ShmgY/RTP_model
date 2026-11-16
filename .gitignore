@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+results/*
+!results/.gitkeep
+**/_cpp_*/

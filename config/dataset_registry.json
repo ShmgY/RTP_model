@@ -1,0 +1,25 @@
+{
+  "schema": "rtp_dataset_registry_v1",
+  "datasets": {
+    "hc_odor_dataset": {
+      "label": "HC",
+      "raw_directory": "dataset/hc_odor_dataset/original",
+      "input_channels": 3,
+      "class_count": 20
+    },
+    "uci_gas_drift": {
+      "label": "Gas drift",
+      "raw_directory": "dataset/uci_gas_drift/original",
+      "raw_archive": "gas_sensor_array_drift_dataset.zip",
+      "input_channels": 16,
+      "class_count": 6
+    },
+    "uci_drift_concentration": {
+      "label": "Gas concentration",
+      "raw_directory": "dataset/uci_drift_concentration/original",
+      "raw_archive": "gas_sensor_array_drift_dataset_at_different_concentrations.zip",
+      "input_channels": 16,
+      "class_count": 6
+    }
+  }
+}
