@@ -19,5 +19,6 @@ the large variant keeps its denser grid. Associative settings used for this
 comparison are fixed at learning rate `0.03` and weight decay `0.01`.
 
 The scores above are validation-only results from one repetition and must not
-be reported as final five-repetition test results. Full tuning logs and
-candidate history remain under `results/tuning/`.
+be reported as final five-repetition test results. Tuning logs and candidate
+history are archived outside this release repository under
+`../model_release_history/`.

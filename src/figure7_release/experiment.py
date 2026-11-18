@@ -119,7 +119,11 @@ def _frontend_archive(
     step_start, step_stop = readout_step_bounds(
         duration_ms=config.duration_ms, dt_ms=config.dt_ms, window_ms=window_ms,
     )
-    fingerprint = json.loads(json.dumps({"source_sha256": _digest(source_path), "config": {name: getattr(config, name) for name in config.__dataclass_fields__}, "readout_window_ms": list(window_ms), "sigma": sigma, "seed": int(source["repetition_seed"])}))
+    library = load_seed_library(SEED_PATH)
+    # HC sources record the master seed explicitly; sensor sources record only
+    # their split seed. Both perturbation paths use the repetition master seed.
+    repetition_seed = int(source["repetition_seed"]) if "repetition_seed" in source else int(library.master_seed(repetition))
+    fingerprint = json.loads(json.dumps({"source_sha256": _digest(source_path), "config": {name: getattr(config, name) for name in config.__dataclass_fields__}, "readout_window_ms": list(window_ms), "sigma": sigma, "seed": repetition_seed}))
     if output.is_file() and not force:
         with np.load(output, allow_pickle=False) as saved:
             metadata = json.loads(str(saved["metadata_json"].item()))
@@ -127,8 +131,6 @@ def _frontend_archive(
                 return output
         raise ValueError(f"Stale Figure 7 archive: {output}; use force=True")
 
-    library = load_seed_library(SEED_PATH)
-    repetition_seed = int(source["repetition_seed"])
     n = len(source["sample_ids"])
     counts = []
     chunk_size = int(cfg["input_protocol"]["chunk_size"])

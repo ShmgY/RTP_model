@@ -1,5 +1,5 @@
 {
-  "schema": "dm_figure6_table5_v1",
+  "schema": "dm_figure6_table5_v2",
   "dataset_id": "drosophila_melanogaster_olfactory",
   "dataset_protocol": {
     "exclude_odorant_id": 0,

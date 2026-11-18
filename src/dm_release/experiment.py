@@ -10,7 +10,7 @@ import queue
 import subprocess
 import tempfile
 import time
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import fields
 from functools import lru_cache
 from pathlib import Path
@@ -33,7 +33,7 @@ RESULT_ROOT = REPO_ROOT / "results" / "dm_figure6"
 
 def load_dm_config(path: str | Path = CONFIG_PATH) -> dict[str, Any]:
     config = json.loads(Path(path).read_text(encoding="utf-8"))
-    if config.get("schema") != "dm_figure6_table5_v1":
+    if config.get("schema") != "dm_figure6_table5_v2":
         raise ValueError("Unexpected DM experiment config schema")
     return config
 
@@ -56,6 +56,18 @@ def _validate_config_against_dataset(config: dict[str, Any], dataset) -> None:
     encoder = config["analog_to_spiking_encoder"]
     if int(encoder["n_subnets"]) != 1:
         raise ValueError("The current DM shared raster protocol requires one repeated subnet")
+    integration_dt_ms = float(encoder["integration_dt_ms"])
+    archive_dt_ms = float(config["rtp_frontend"]["archive_sample_interval_ms"])
+    rtp_dt_ms = float(config["rtp_frontend"]["dt_ms"])
+    duration_ms = float(config["rtp_frontend"]["duration_ms"])
+    if (integration_dt_ms <= 0 or rtp_dt_ms <= 0 or archive_dt_ms <= 0
+            or not np.isclose(integration_dt_ms, rtp_dt_ms)
+            or not np.isclose(archive_dt_ms, 5.0)
+            or not np.isclose(archive_dt_ms, float(encoder["source_sample_hold_ms"]))
+            or not np.isclose(duration_ms, dataset.traces.shape[-1] * archive_dt_ms)
+            or not np.isclose(round(archive_dt_ms / rtp_dt_ms) * rtp_dt_ms, archive_dt_ms)
+            or not np.isclose(round(duration_ms / archive_dt_ms) * archive_dt_ms, duration_ms)):
+        raise ValueError("DM encoder/RTP integration steps must match; all four learning branches use the 5 ms source/archive grid")
     for name in ("rtp_associative_readout", "spifly_random_sparse_associative", "spifly_bptt"):
         section = config[name]
         if int(section["epochs"]) < 1:
@@ -96,11 +108,6 @@ def _atomic_npz(path: Path, **arrays: np.ndarray) -> None:
 
 def encode_dm_inputs(*, force: bool = False, config_path: str | Path = CONFIG_PATH, result_root: str | Path = RESULT_ROOT) -> Path:
     """Encode repository DM voltage traces to the configured shared LIF raster."""
-    from brian2 import (
-        Network, NeuronGroup, SpikeMonitor, TimedArray, amp, defaultclock,
-        farad, get_device, ms, second, set_device, start_scope, volt,
-    )
-
     config = load_dm_config(config_path)
     dataset = load_drosophila_olfactory_dataset()
     _validate_config_against_dataset(config, dataset)
@@ -116,6 +123,11 @@ def encode_dm_inputs(*, force: bool = False, config_path: str | Path = CONFIG_PA
                     and saved_metadata.get("trace_source_sha256") == _sha256(REPO_ROOT / "dataset" / "drosophila_melanogaster_olfactory" / "original" / "drosophila_melanogaster_olfactory_traces.npz")):
                 return destination
         raise ValueError("Existing DM encoded input archive/config does not match current repo inputs; use force=True")
+
+    from brian2 import (
+        Network, NeuronGroup, SpikeMonitor, TimedArray, amp, defaultclock,
+        farad, get_device, ms, second, set_device, start_scope, volt,
+    )
 
     p = config["analog_to_spiking_encoder"]
     n_samples, n_channels, source_steps = dataset.traces.shape
@@ -198,7 +210,7 @@ def _rtp_config(config: dict[str, Any], variant: str) -> RTPFrontendConfig:
     delay_step = p.pop("small_delay_step_ms")
     large_step = p.pop("large_delay_step_ms")
     large_max = p.pop("large_delay_max_ms")
-    p.pop("archive_sample_interval_ms")
+    p.pop("archive_sample_interval_ms")  # Applied to output events after the 0.1 ms simulation.
     p["delay_step_ms"] = float(delay_step if variant == "small" else large_step)
     if variant == "large":
         p["delay_max_ms"] = float(large_max)
@@ -229,7 +241,12 @@ def simulate_dm_rtp(
                 if field.name == "pair_strides" else getattr(_rtp_config(config, variant), field.name)
                 for field in fields(RTPFrontendConfig)
             }
-            if (np.array_equal(archive["sample_ids"], dataset.sample_ids)
+            if (stored_metadata.get("schema") == "dm_rtp_binned_spike_archive_v3"
+                    and stored_metadata.get("archive_dt_ms") == float(config["rtp_frontend"]["archive_sample_interval_ms"])
+                    and int(archive["time_steps"]) == int(round(
+                        float(config["rtp_frontend"]["duration_ms"])
+                        / float(config["rtp_frontend"]["archive_sample_interval_ms"])))
+                    and np.array_equal(archive["sample_ids"], dataset.sample_ids)
                     and np.array_equal(archive["targets"], dataset.targets)
                     and np.array_equal(archive["split_ids"], dataset.split_ids)
                     and stored_metadata.get("config") == expected_config
@@ -250,11 +267,17 @@ def simulate_dm_rtp(
         )
     event_offsets, event_features, event_steps = pack_spike_events(result.cd_events)
     rda_offsets, rda_features, rda_steps = pack_spike_events(result.rda_events)
+    archive_dt_ms = float(config["rtp_frontend"]["archive_sample_interval_ms"])
+    archive_bin = int(round(archive_dt_ms / rtp_config.dt_ms))
+    event_steps = (event_steps // archive_bin).astype(np.int32, copy=False)
+    rda_steps = (rda_steps // archive_bin).astype(np.int32, copy=False)
     metadata = {
-        "schema": "dm_rtp_sparse_spike_archive_v2",
+        "schema": "dm_rtp_binned_spike_archive_v3",
         "dataset_id": config["dataset_id"],
         "variant": variant,
         "config": {field.name: getattr(rtp_config, field.name) for field in fields(RTPFrontendConfig)},
+        "archive_dt_ms": archive_dt_ms,
+        "event_binning": "floor_spike_step_to_archive_bin; binary_per_feature_and_bin_at_readout",
         "input_raster_sha256": _sha256(raster_path),
     }
     _atomic_npz(
@@ -269,8 +292,8 @@ def simulate_dm_rtp(
         rda_event_offsets=rda_offsets,
         rda_event_feature_indices=rda_features,
         rda_event_time_steps=rda_steps,
-        time_steps=np.asarray(int(round(rtp_config.duration_ms / rtp_config.dt_ms)), dtype=np.int32),
-        dt_ms=np.asarray(rtp_config.dt_ms, dtype=np.float32),
+        time_steps=np.asarray(int(round(rtp_config.duration_ms / archive_dt_ms)), dtype=np.int32),
+        dt_ms=np.asarray(archive_dt_ms, dtype=np.float32),
         n_inputs=np.asarray(result.cd_counts.shape[1], dtype=np.int32),
         n_rda=np.asarray(result.rda_spike_counts.shape[1], dtype=np.int32),
         metadata_json=np.asarray(json.dumps(metadata, sort_keys=True)),
@@ -748,6 +771,17 @@ def _dm_learning_worker(branch, config, result_root, archive_paths, source_hash,
     return branch
 
 
+def _dm_shared_input_worker(config_path, result_root, force, event_queue):
+    """Prepare shared Brian2 input in a process, where signal handlers work."""
+    event_queue.put({"stage": "analog_to_spiking", "action": "start",
+                     "output": str(Path(result_root) / "inputs" / "dm_analog_lif_spikes.npz")})
+    raster_path = encode_dm_inputs(
+        force=force, config_path=config_path, result_root=result_root,
+    )
+    event_queue.put({"stage": "analog_to_spiking", "action": "complete"})
+    return str(raster_path)
+
+
 def _dm_rtp_frontend_worker(variant, config_path, result_root, force,
                             include_rtp_simulation, event_queue):
     """Build one RTP archive in an isolated process and stream its progress."""
@@ -831,54 +865,46 @@ def run_dm_pipeline(
                 )
                 pending[future] = branch
 
-            def prepare_shared_inputs():
-                events.put({"stage": "analog_to_spiking", "action": "start",
-                            "output": str(result_root / "inputs" / "dm_analog_lif_spikes.npz")})
-                raster_path = encode_dm_inputs(
-                    force=force, config_path=config_path, result_root=result_root,
-                )
-                events.put({"stage": "analog_to_spiking", "action": "complete"})
-                return raster_path
+            preparation = executor.submit(
+                _dm_shared_input_worker, str(config_path), str(result_root), force, events,
+            )
+            last_heartbeat = time.monotonic()
 
-            with ThreadPoolExecutor(max_workers=1) as preparation_executor:
-                preparation = preparation_executor.submit(prepare_shared_inputs)
-                last_heartbeat = time.monotonic()
-
-                def pump_events(timeout=0.2):
-                    nonlocal last_heartbeat
-                    try:
-                        event = events.get(timeout=timeout)
-                    except queue.Empty:
-                        pass
-                    else:
-                        report(event.pop("stage"), event.pop("action"), **event)
-                        while True:
-                            try:
-                                event = events.get_nowait()
-                            except queue.Empty:
-                                break
-                            report(event.pop("stage"), event.pop("action"), **event)
-                    if time.monotonic() - last_heartbeat >= 5.0:
-                        report("learning", "heartbeat")
-                        last_heartbeat = time.monotonic()
-
-                # Only the shared raster is a prerequisite for the RTP
-                # frontends. Keep pumping other workers while encoding runs,
-                # but do not wait for the long Spi-Fly/BPTT training branches
-                # to finish before submitting small/large RTP.
-                while not preparation.done():
-                    pump_events()
-                    for future in list(pending):
-                        if future.done():
-                            harvest(future, branch=pending[future], stage="learning_branch")
-                            del pending[future]
+            def pump_events(timeout=0.2):
+                nonlocal last_heartbeat
                 try:
-                    raster_path = preparation.result()
-                except Exception as exc:
-                    message = f"shared analog-to-spiking preparation: {type(exc).__name__}: {exc}"
-                    worker_errors.append(message)
-                    report("analog_to_spiking", "failed", error=message)
-                    raster_path = None
+                    event = events.get(timeout=timeout)
+                except queue.Empty:
+                    pass
+                else:
+                    report(event.pop("stage"), event.pop("action"), **event)
+                    while True:
+                        try:
+                            event = events.get_nowait()
+                        except queue.Empty:
+                            break
+                        report(event.pop("stage"), event.pop("action"), **event)
+                if time.monotonic() - last_heartbeat >= 5.0:
+                    report("learning", "heartbeat")
+                    last_heartbeat = time.monotonic()
+
+            # Only the shared raster is a prerequisite for the RTP
+            # frontends. Keep pumping other workers while encoding runs,
+            # but do not wait for the long Spi-Fly/BPTT training branches
+            # to finish before submitting small/large RTP.
+            while not preparation.done():
+                pump_events()
+                for future in list(pending):
+                    if future.done():
+                        harvest(future, branch=pending[future], stage="learning_branch")
+                        del pending[future]
+            try:
+                raster_path = preparation.result()
+            except Exception as exc:
+                message = f"shared analog-to-spiking preparation: {type(exc).__name__}: {exc}"
+                worker_errors.append(message)
+                report("analog_to_spiking", "failed", error=message)
+                raster_path = None
 
             if raster_path is not None:
                 # One archive per RTP size contains every DM sample. All ten
