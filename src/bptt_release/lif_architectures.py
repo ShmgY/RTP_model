@@ -132,6 +132,28 @@ class _SparseLinear(nn.Module):
         self.n_outputs = int(n_outputs)
         self.register_buffer("sources", torch.tensor(sources, dtype=torch.long))
         self.register_buffer("targets", torch.tensor(targets, dtype=torch.long))
+        # Group edges by destination once so the forward pass can use a
+        # capture-friendly segmented reduction instead of index_add. Keep
+        # these derived buffers out of checkpoints: they are reconstructed
+        # from the architecture's fixed edge list when the model is built.
+        edge_order = sorted(range(len(targets)), key=targets.__getitem__)
+        target_lengths = [0] * self.n_outputs
+        for target in targets:
+            target_lengths[target] += 1
+        target_offsets = [0]
+        for length in target_lengths:
+            target_offsets.append(target_offsets[-1] + length)
+        source_order = sorted(range(len(sources)), key=sources.__getitem__)
+        source_lengths = [0] * self.n_inputs
+        for source in sources:
+            source_lengths[source] += 1
+        source_offsets = [0]
+        for length in source_lengths:
+            source_offsets.append(source_offsets[-1] + length)
+        self.register_buffer("_target_edge_order", torch.tensor(edge_order, dtype=torch.long), persistent=False)
+        self.register_buffer("_target_offsets", torch.tensor(target_offsets, dtype=torch.long), persistent=False)
+        self.register_buffer("_source_edge_order", torch.tensor(source_order, dtype=torch.long), persistent=False)
+        self.register_buffer("_source_offsets", torch.tensor(source_offsets, dtype=torch.long), persistent=False)
         self.weight = nn.Parameter(torch.empty(len(sources), dtype=torch.float32))
         if (init_fan_in is None) != (init_fan_out is None):
             raise ValueError("init_fan_in and init_fan_out must be provided together")
@@ -149,9 +171,46 @@ class _SparseLinear(nn.Module):
     def forward(self, values: torch.Tensor) -> torch.Tensor:
         if values.ndim != 2 or values.shape[1] != self.n_inputs:
             raise ValueError("Sparse layer input has an incompatible shape")
-        contributions = values.index_select(1, self.sources) * self.weight
-        output = values.new_zeros((values.shape[0], self.n_outputs))
-        return output.index_add(1, self.targets, contributions)
+        return _SparseLinearFunction.apply(
+            values,
+            self.weight,
+            self.sources,
+            self.targets,
+            self._target_edge_order,
+            self._target_offsets,
+            self._source_edge_order,
+            self._source_offsets,
+        )
+
+
+class _SparseLinearFunction(torch.autograd.Function):
+    """Sparse linear operation with explicit segmented forward/backward sums."""
+
+    @staticmethod
+    def forward(ctx, values, weights, sources, targets, target_order, target_offsets, source_order, source_offsets):
+        ctx.save_for_backward(values, weights, sources, targets, target_order, target_offsets, source_order, source_offsets)
+        contributions = values.index_select(1, sources) * weights
+        grouped = contributions.index_select(1, target_order)
+        return torch.segment_reduce(
+            grouped.transpose(0, 1), reduce="sum", offsets=target_offsets, axis=0
+        ).transpose(0, 1)
+
+    @staticmethod
+    def backward(ctx, grad_output):
+        values, weights, sources, targets, target_order, target_offsets, source_order, source_offsets = ctx.saved_tensors
+        grad_values = None
+        if ctx.needs_input_grad[0]:
+            edge_gradients = grad_output.index_select(1, targets) * weights
+            grouped = edge_gradients.index_select(1, source_order)
+            grad_values = torch.segment_reduce(
+                grouped.transpose(0, 1), reduce="sum", offsets=source_offsets, axis=0
+            ).transpose(0, 1)
+        grad_weights = None
+        if ctx.needs_input_grad[1]:
+            grad_weights = (
+                values.index_select(1, sources) * grad_output.index_select(1, targets)
+            ).sum(dim=0)
+        return grad_values, grad_weights, None, None, None, None, None, None
 
 
 class LIFBPTTClassifier(nn.Module):

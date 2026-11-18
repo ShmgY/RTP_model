@@ -1,6 +1,6 @@
 {
   "schema": "rtp_frontend_configs_v2",
-  "experiment": "main_subnet_5",
+  "experiment": "main_subnet_5_1s_tail500_raw_raster_associative_lr0p03_wd0p01",
   "variants": [
     "small",
     "large"
@@ -12,7 +12,7 @@
         "n_subnets": 5,
         "parameters": {
           "dt_ms": 0.1,
-          "duration_ms": 1800.0,
+          "duration_ms": 1000.0,
           "n_subnets": 5,
           "pair_strides": [
             1,
@@ -28,7 +28,7 @@
           "reset_depth_epsilon": 1e-09,
           "capacitance_fF": 99.956,
           "reset_tau_ms": 3.0,
-          "reset_bias_pA": 0.2,
+          "reset_bias_pA": 0.65,
           "reset_threshold_v": 1.0,
           "rda_to_reset_pA": 0.27,
           "cd_branch_tau_ms": 2.7,
@@ -45,14 +45,14 @@
           "cd_threshold_v": 0.75,
           "cd_refractory_ms": 10.0
         },
-        "parameter_provenance": "Selected main-experiment n_subnets=5 working point: config52."
+        "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.65 pA. Delay grid inherited unchanged from the canonical small configuration."
       },
       "large": {
         "working_point": "config52",
         "n_subnets": 5,
         "parameters": {
           "dt_ms": 0.1,
-          "duration_ms": 1800.0,
+          "duration_ms": 1000.0,
           "n_subnets": 5,
           "pair_strides": [
             1,
@@ -68,7 +68,7 @@
           "reset_depth_epsilon": 1e-09,
           "capacitance_fF": 99.956,
           "reset_tau_ms": 3.0,
-          "reset_bias_pA": 0.2,
+          "reset_bias_pA": 0.65,
           "reset_threshold_v": 1.0,
           "rda_to_reset_pA": 0.27,
           "cd_branch_tau_ms": 2.7,
@@ -85,7 +85,7 @@
           "cd_threshold_v": 0.75,
           "cd_refractory_ms": 10.0
         },
-        "parameter_provenance": "Shares the selected neuron parameters with small; uses the expanded pair-delay grid for the large variant."
+        "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.65 pA. Delay grid inherited unchanged from the canonical large configuration."
       }
     },
     "uci_gas_drift": {
@@ -94,7 +94,7 @@
         "n_subnets": 5,
         "parameters": {
           "dt_ms": 0.1,
-          "duration_ms": 1800.0,
+          "duration_ms": 1000.0,
           "n_subnets": 5,
           "pair_strides": [
             1,
@@ -127,14 +127,14 @@
           "cd_threshold_v": 0.6,
           "cd_refractory_ms": 10.0
         },
-        "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task045."
+        "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.34 pA. Delay grid inherited unchanged from the canonical small configuration."
       },
       "large": {
         "working_point": "task045",
         "n_subnets": 5,
         "parameters": {
           "dt_ms": 0.1,
-          "duration_ms": 1800.0,
+          "duration_ms": 1000.0,
           "n_subnets": 5,
           "pair_strides": [
             1,
@@ -180,7 +180,7 @@
           "cd_threshold_v": 0.6,
           "cd_refractory_ms": 10.0
         },
-        "parameter_provenance": "Shares the selected neuron parameters with small; uses the expanded pair-delay grid for the large variant."
+        "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.34 pA. Delay grid inherited unchanged from the canonical large configuration."
       }
     },
     "uci_drift_concentration": {
@@ -189,7 +189,7 @@
         "n_subnets": 5,
         "parameters": {
           "dt_ms": 0.1,
-          "duration_ms": 1800.0,
+          "duration_ms": 1000.0,
           "n_subnets": 5,
           "pair_strides": [
             1,
@@ -222,14 +222,14 @@
           "cd_threshold_v": 1.8,
           "cd_refractory_ms": 10.0
         },
-        "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task062."
+        "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.34 pA. Delay grid inherited unchanged from the canonical small configuration."
       },
       "large": {
         "working_point": "task062",
         "n_subnets": 5,
         "parameters": {
           "dt_ms": 0.1,
-          "duration_ms": 1800.0,
+          "duration_ms": 1000.0,
           "n_subnets": 5,
           "pair_strides": [
             1,
@@ -275,9 +275,13 @@
           "cd_threshold_v": 1.8,
           "cd_refractory_ms": 10.0
         },
-        "parameter_provenance": "Shares the selected neuron parameters with small; uses the expanded pair-delay grid for the large variant."
+        "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.34 pA. Delay grid inherited unchanged from the canonical large configuration."
       }
     }
   },
-  "variant_rule": "small and large share the selected main-experiment neuron parameters; only pair_strides and the delay grid bounds/step differ."
+  "variant_rule": "small and large share the selected main-experiment neuron parameters; only pair_strides and the delay grid bounds/step differ.",
+  "readout_window_ms": [
+    500.0,
+    1000.0
+  ]
 }

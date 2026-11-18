@@ -11,6 +11,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from rtp_release.poisson_inputs import generate_hc_trial_chunk, generate_sensor_poisson_chunk
+from rtp_release.readout_window import readout_step_bounds
 from rtp_release.seed_library import load_seed_library
 
 
@@ -72,9 +73,9 @@ def prepare_bptt_poisson_input_cache(
 ) -> BPTTPoissonInputCache:
     """Build a deterministic BPTT cache from the same prepared source as RTP.
 
-    BPTT uses the configured presentation window (`time_steps` at RTP `dt_ms`)
-    and the prepared source rates unchanged. HC retains its fixed per-class/split
-    trial identity; sensor inputs use their immutable raw row IDs.
+    Generate the same full-duration Poisson realization as RTP, then retain the
+    configured RTP readout window (currently 500–1000 ms) for BPTT. HC retains
+    its fixed per-class/split trial identity; sensor inputs use immutable raw IDs.
     """
     output = Path(output_path).resolve()
     source = Path(source_path).resolve()
@@ -90,7 +91,12 @@ def prepare_bptt_poisson_input_cache(
     dataset_id = str(_config_value(dataset_config, "DATASET_ID"))
     n_channels = int(_config_value(dataset_config, "N_INPUT_CHANNELS"))
     n_subnets = int(_config_value(dataset_config, "RTP_FRONTEND_CONFIG").n_subnets)
-    dt_ms = float(_config_value(dataset_config, "RTP_FRONTEND_CONFIG").dt_ms)
+    rtp_config = _config_value(dataset_config, "RTP_FRONTEND_CONFIG")
+    dt_ms = float(rtp_config.dt_ms)
+    simulation_duration_ms = float(rtp_config.duration_ms)
+    readout_window_ms = tuple(
+        float(value) for value in _config_value(dataset_config, "BPTT_INPUT_WINDOW_MS")
+    )
     time_steps = int(_config_value(dataset_config, "BPTT_INPUT_TIME_STEPS"))
     if min(n_channels, n_subnets, time_steps) < 1 or dt_ms <= 0:
         raise ValueError("BPTT dimensions and RTP dt_ms must be positive")
@@ -130,25 +136,21 @@ def prepare_bptt_poisson_input_cache(
     if np.any(rates * (dt_ms / 1000.0) > 1.0):
         raise ValueError("Configured BPTT rates exceed the Bernoulli-Poisson limit")
 
-    duration_ms = time_steps * dt_ms
-    if dataset_id == "hc_odor_dataset":
-        if trial_indices is None:
-            raise ValueError("HC prepared source must include trial_indices")
-        chunk = generate_hc_trial_chunk(
-            rates, targets, sample_ids, subset_ids, trial_indices, library,
-            repetition_id=repetition_id, n_subnets=n_subnets,
-            duration_ms=duration_ms, dt_ms=dt_ms,
-        )
-    else:
-        chunk = generate_sensor_poisson_chunk(
-            rates, targets, sample_ids, library, dataset=dataset_id,
-            repetition_id=repetition_id, n_subnets=n_subnets,
-            duration_ms=duration_ms, dt_ms=dt_ms,
-        )
-    spikes = chunk.rasters.reshape(rates.shape[0], n_subnets * n_channels, time_steps)
     source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+    window_start_step, window_stop_step = readout_step_bounds(
+        duration_ms=simulation_duration_ms,
+        dt_ms=dt_ms,
+        window_ms=readout_window_ms,
+        require_end_of_sample=True,
+    )
+    if window_stop_step - window_start_step != time_steps:
+        raise ValueError(
+            "BPTT time_steps must equal the selected RTP readout-window length "
+            f"({window_stop_step - window_start_step})"
+        )
+    presentation_ms = time_steps * dt_ms
     metadata = {
-        "schema": "bptt_poisson_input_cache_v1",
+        "schema": "bptt_poisson_input_cache_v2",
         "dataset_id": dataset_id,
         "repetition_id": repetition_id,
         "split_seed": int(split_seed),
@@ -156,7 +158,10 @@ def prepare_bptt_poisson_input_cache(
         "n_input_channels": n_channels,
         "dt_ms": dt_ms,
         "time_steps": time_steps,
-        "presentation_ms": duration_ms,
+        "presentation_ms": presentation_ms,
+        "simulation_duration_ms": simulation_duration_ms,
+        "readout_window_ms": list(readout_window_ms),
+        "readout_window_steps": [window_start_step, window_stop_step],
         "source_path": str(source),
         "source_sha256": source_hash,
     }
@@ -167,6 +172,24 @@ def prepare_bptt_poisson_input_cache(
         if observed != expected:
             raise ValueError("Existing BPTT cache does not match the selected source and config: " + str(output))
         return cached
+
+    if dataset_id == "hc_odor_dataset":
+        if trial_indices is None:
+            raise ValueError("HC prepared source must include trial_indices")
+        chunk = generate_hc_trial_chunk(
+            rates, targets, sample_ids, subset_ids, trial_indices, library,
+            repetition_id=repetition_id, n_subnets=n_subnets,
+            duration_ms=simulation_duration_ms, dt_ms=dt_ms,
+            window_steps=(window_start_step, window_stop_step),
+        )
+    else:
+        chunk = generate_sensor_poisson_chunk(
+            rates, targets, sample_ids, library, dataset=dataset_id,
+            repetition_id=repetition_id, n_subnets=n_subnets,
+            duration_ms=simulation_duration_ms, dt_ms=dt_ms,
+            window_steps=(window_start_step, window_stop_step),
+        )
+    spikes = chunk.rasters.reshape(rates.shape[0], n_subnets * n_channels, time_steps)
     cache = BPTTPoissonInputCache(
         spikes=spikes.astype(np.uint8, copy=False), targets=targets, split_ids=split_ids,
         sample_ids=sample_ids, dataset_id=dataset_id, repetition_id=repetition_id,

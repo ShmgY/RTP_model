@@ -24,7 +24,8 @@ def main() -> None:
     parser.add_argument("--cache", required=True, type=Path)
     parser.add_argument("--matrix", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--device", choices=("cpu",), default="cpu",
+                        help="Random-projection export is CPU-only")
     parser.add_argument("--batch-size", type=int, default=32)
     args = parser.parse_args()
     config = load_random_control_config("random_projection")

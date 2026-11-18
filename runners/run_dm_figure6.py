@@ -13,7 +13,8 @@ from dm_release.experiment import run_dm_pipeline  # noqa: E402
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", default="cpu", help="Torch device for associative and BPTT runs")
+    parser.add_argument("--device", choices=("cpu",), default="cpu",
+                        help="The DM pipeline runs on CPU")
     parser.add_argument("--force", action="store_true", help="Recompute every stage and replace result archives")
     parser.add_argument("--reuse-rtp-archives", action="store_true", help="Read repository-local RTP archives when present")
     args = parser.parse_args()

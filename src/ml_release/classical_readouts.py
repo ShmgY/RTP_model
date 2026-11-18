@@ -11,6 +11,8 @@ from typing import Any, Mapping
 
 import numpy as np
 
+from rtp_release.readout_window import load_rtp_readout_window, readout_step_bounds
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESULTS_ROOT = REPO_ROOT / "results"
@@ -51,10 +53,72 @@ def evaluate_classical_readouts(
     expected_repetitions = tuple(int(value) for value in config["repetitions"])
     if repetition_ids != expected_repetitions:
         raise ValueError("Formal ML evaluation requires repetitions " + str(expected_repetitions))
+    expected_rtp_window = (
+        load_rtp_readout_window()
+        if representation.startswith("rtp_cd_") else None
+    )
+    expected_rtp_variant = representation_config.get("rtp_variant")
 
     destination = Path(output_dir).resolve()
     _require_under(destination, RESULTS_ROOT.resolve(), "ML output")
     destination.mkdir(parents=True, exist_ok=True)
+    summary_path = destination / "summary.json"
+    if summary_path.is_file():
+        try:
+            previous = json.loads(summary_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            previous = None
+        if previous is not None:
+            previous_rows = {int(row["repetition_id"]): row for row in previous.get("repetitions", [])}
+            matches = (
+                previous.get("schema") == "formal_classical_ml_evaluation_v1"
+                and previous.get("dataset_id") == dataset_id
+                and previous.get("representation") == representation
+                and previous.get("repetition_ids") == list(repetition_ids)
+                and previous.get("model_config_sha256") == _sha256(Path(config_path))
+                and previous.get("readout_window_ms") == (
+                    list(expected_rtp_window) if expected_rtp_window is not None else None
+                )
+                and previous.get("rtp_variant") == expected_rtp_variant
+                and set(previous_rows) == set(repetition_ids)
+            )
+            migrated_legacy_rtp_hash = False
+            if matches:
+                for repetition_id in repetition_ids:
+                    reference_path = Path(static_reference_paths[repetition_id]).resolve()
+                    feature_path = Path(feature_paths[repetition_id]).resolve()
+                    row = previous_rows[repetition_id]
+                    current_feature_hash = _path_sha256(feature_path)
+                    if row.get("feature_sha256") != current_feature_hash:
+                        if _legacy_rtp_hash_is_compatible(
+                            previous, row, feature_path,
+                            dataset_id=dataset_id, repetition_id=repetition_id,
+                            expected_variant=expected_rtp_variant,
+                        ):
+                            # Older summaries hashed the entire RTP folder,
+                            # including mutable run manifests. Upgrade the saved
+                            # fingerprint when the feature chunks and their
+                            # generating snapshot are unchanged.
+                            row["feature_sha256"] = current_feature_hash
+                            migrated_legacy_rtp_hash = True
+                        else:
+                            matches = False
+                            break
+                    if row.get("static_reference_sha256") != _sha256(reference_path):
+                        matches = False
+                        break
+            if matches:
+                if migrated_legacy_rtp_hash:
+                    _write_json(summary_path, previous)
+                print(
+                    "Loaded cached classical-readout results: "
+                    f"{dataset_id}/{representation} "
+                    f"({len(previous_rows)} repetitions)"
+                )
+                return previous
+            # This dataset/representation result is its own cache boundary. If
+            # its config or actual input content changed, recompute only this
+            # result and leave matching summaries for other representations intact.
     repetitions = []
     for repetition_id in repetition_ids:
         reference_path = Path(static_reference_paths[repetition_id]).resolve()
@@ -63,7 +127,10 @@ def evaluate_classical_readouts(
         _require_under(feature_path, RESULTS_ROOT.resolve(), "feature input")
         reference = _read_archive(reference_path, "rates_hz")
         _validate_archive_identity(reference, dataset_id, repetition_id)
-        item = _read_feature_source(feature_path, representation_config["feature_key"])
+        rtp_window = expected_rtp_window
+        item = _read_feature_source(
+            feature_path, representation_config["feature_key"], rtp_window_ms=rtp_window,
+        )
         _validate_archive_identity(item, dataset_id, repetition_id, allow_missing=True)
         expected_variant = representation_config.get("rtp_variant")
         if expected_variant is not None:
@@ -104,6 +171,7 @@ def evaluate_classical_readouts(
             "feature_width": int(features.shape[1]),
             "transform": transform,
             "threshold": threshold,
+            "readout_window_ms": list(rtp_window) if rtp_window is not None else None,
             "split_seed": reference.get("split_seed"),
             "readouts": readouts,
         }
@@ -116,6 +184,7 @@ def evaluate_classical_readouts(
         "dataset_id": dataset_id,
         "representation": representation,
         "rtp_variant": representation_config.get("rtp_variant"),
+        "readout_window_ms": list(rtp_window) if rtp_window is not None else None,
         "repetition_ids": list(repetition_ids),
         "model_config_path": str(Path(config_path).resolve()),
         "model_config_sha256": _sha256(Path(config_path)),
@@ -138,17 +207,26 @@ def load_representation_features(
     if representation not in REPRESENTATIONS:
         raise ValueError("Unsupported classical-ML representation: " + str(representation))
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
-    payload = _read_feature_source(Path(path), config["representations"][representation]["feature_key"])
+    rtp_window = load_rtp_readout_window() if representation.startswith("rtp_cd_") else None
+    payload = _read_feature_source(
+        Path(path), config["representations"][representation]["feature_key"],
+        rtp_window_ms=rtp_window,
+    )
     return payload["features"], payload["targets"], payload.get("split_ids"), payload["sample_ids"]
 
 
-def _read_feature_source(path: Path, feature_key: str) -> dict[str, Any]:
+def _read_feature_source(
+    path: Path, feature_key: str, *, rtp_window_ms: tuple[float, float] | None = None,
+) -> dict[str, Any]:
     if not path.is_dir():
-        return _read_archive(path, feature_key)
+        return _read_archive(path, feature_key, rtp_window_ms=rtp_window_ms)
     chunk_paths = sorted((path / "chunks").glob("*.npz"))
     if not chunk_paths:
         raise FileNotFoundError("No RTP chunk archives found under " + str(path / "chunks"))
-    chunks = [_read_archive(chunk_path, feature_key) for chunk_path in chunk_paths]
+    chunks = [
+        _read_archive(chunk_path, feature_key, rtp_window_ms=rtp_window_ms)
+        for chunk_path in chunk_paths
+    ]
     sample_ids = np.concatenate([chunk["sample_ids"] for chunk in chunks])
     if np.unique(sample_ids).size != sample_ids.size:
         raise ValueError("RTP chunk archives contain duplicate sample IDs")
@@ -166,7 +244,9 @@ def _read_feature_source(path: Path, feature_key: str) -> dict[str, Any]:
     }
 
 
-def _read_archive(path: Path, feature_key: str) -> dict[str, Any]:
+def _read_archive(
+    path: Path, feature_key: str, *, rtp_window_ms: tuple[float, float] | None = None,
+) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(path)
     with np.load(path, allow_pickle=False) as archive:
@@ -182,11 +262,33 @@ def _read_archive(path: Path, feature_key: str) -> dict[str, Any]:
             raise ValueError(str(path) + " is missing " + ", ".join(missing))
         metadata = json.loads(str(archive["metadata_json"].item())) if "metadata_json" in archive.files else {}
         if event_encoded_cd:
-            features = _counts_from_sparse_events(
-                np.asarray(archive["cd_event_offsets"]),
-                np.asarray(archive["cd_event_feature_indices"]),
-                int(archive["n_cd"].item()),
-            )
+            event_steps = np.asarray(archive["cd_event_time_steps"], dtype=np.int64)
+            if rtp_window_ms is not None:
+                if "time_steps" not in archive.files or "dt_ms" not in archive.files:
+                    raise ValueError("RTP chunk must declare time_steps and dt_ms to apply its readout window")
+                duration_ms = int(archive["time_steps"].item()) * float(archive["dt_ms"].item())
+                start_step, stop_step = readout_step_bounds(
+                    duration_ms=duration_ms,
+                    dt_ms=float(archive["dt_ms"].item()),
+                    window_ms=rtp_window_ms,
+                )
+                event_keep = (event_steps >= start_step) & (event_steps < stop_step)
+                offsets = np.asarray(archive["cd_event_offsets"], dtype=np.int64)
+                counts = np.zeros((offsets.size - 1, int(archive["n_cd"].item())), dtype=np.uint32)
+                event_features = np.asarray(archive["cd_event_feature_indices"], dtype=np.int64)
+                for row, (begin, end) in enumerate(zip(offsets[:-1], offsets[1:])):
+                    selected = event_keep[begin:end]
+                    counts[row] = np.bincount(
+                        event_features[begin:end][selected], minlength=counts.shape[1],
+                    )
+                features = counts
+                metadata["readout_window_ms"] = list(rtp_window_ms)
+            else:
+                features = _counts_from_sparse_events(
+                    np.asarray(archive["cd_event_offsets"]),
+                    np.asarray(archive["cd_event_feature_indices"]),
+                    int(archive["n_cd"].item()),
+                )
         else:
             features = np.asarray(archive[feature_key])
         item = {
@@ -198,9 +300,11 @@ def _read_archive(path: Path, feature_key: str) -> dict[str, Any]:
         }
         for key in ("dataset_id", "repetition_id", "split_seed", "repetition_seed"):
             if key in archive.files:
-                item[key] = int(archive[key].item())
+                value = archive[key].item()
+                item[key] = str(value) if key == "dataset_id" else int(value)
             elif key in metadata:
-                item[key] = int(metadata[key])
+                value = metadata[key]
+                item[key] = str(value) if key == "dataset_id" else int(value)
     if item["features"].ndim != 2:
         raise ValueError("Feature archive must contain a [sample, feature] matrix: " + str(path))
     if item["targets"].shape != (item["features"].shape[0],) or item["sample_ids"].shape != item["targets"].shape:
@@ -420,12 +524,50 @@ def _sha256(path: Path) -> str:
 def _path_sha256(path: Path) -> str:
     if path.is_file():
         return _sha256(path)
+    # RTP run manifests and experiment snapshots can be refreshed when a
+    # completed archive is reopened. Classical readouts consume the chunk
+    # archives, so hash those contents rather than volatile run bookkeeping.
+    rtp_chunks = sorted((path / "chunks").glob("*.npz")) if path.is_dir() else []
+    children = rtp_chunks or [child for child in sorted(path.rglob("*")) if child.is_file()]
     digest = hashlib.sha256()
-    for child in sorted(path.rglob("*")):
-        if child.is_file():
-            digest.update(str(child.relative_to(path)).encode("utf-8"))
-            digest.update(_sha256(child).encode("ascii"))
+    for child in children:
+        digest.update(str(child.relative_to(path)).encode("utf-8"))
+        digest.update(_sha256(child).encode("ascii"))
     return digest.hexdigest()
+
+
+def _legacy_rtp_hash_is_compatible(
+    summary: Mapping[str, Any],
+    row: Mapping[str, Any],
+    feature_path: Path,
+    *,
+    dataset_id: str,
+    repetition_id: int,
+    expected_variant: str | None,
+) -> bool:
+    """Recognize pre-v2 RTP hashes when only volatile folder metadata changed."""
+    if expected_variant is None or not feature_path.is_dir():
+        return False
+    chunks = sorted((feature_path / "chunks").glob("*.npz"))
+    if not chunks:
+        return False
+    try:
+        summarized_at = datetime.fromisoformat(str(summary["created_at_utc"])).timestamp()
+        if any(chunk.stat().st_mtime > summarized_at for chunk in chunks):
+            return False
+        snapshot = json.loads((feature_path / "experiment_snapshot.json").read_text(encoding="utf-8"))
+        current_rtp_config = REPO_ROOT / "config" / "rtp_frontend_configs.json"
+        current_seed_library = REPO_ROOT / "config" / "formal_poisson_seed_library.json"
+        return (
+            row.get("feature_path") == str(feature_path.resolve())
+            and snapshot.get("dataset_id") == dataset_id
+            and int(snapshot.get("repetition_id", -1)) == repetition_id
+            and snapshot.get("rtp_config_sha256") == _sha256(current_rtp_config)
+            and snapshot.get("seed_library_sha256") == _sha256(current_seed_library)
+            and _rtp_variant_from_manifest(feature_path) == expected_variant
+        )
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return False
 
 
 def _require_under(path: Path, root: Path, label: str) -> None:

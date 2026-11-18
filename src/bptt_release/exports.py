@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ def export_bptt_hidden_counts(
     checkpoint_path: str | Path,
     output_path: str | Path,
     *,
-    device: str | torch.device = "cuda:0",
+    device: str | torch.device = "cpu",
     batch_size: int = 32,
 ) -> Path:
     """Run a frozen BPTT model and save per-neuron RDA/CD counts with split IDs."""
@@ -56,8 +57,8 @@ def export_bptt_hidden_counts(
     dropout = float(model_spec.get("hidden_to_output_dropout", 0.0))
     sparse_init_mode = str(payload.get("sparse_init_mode", FORMAL_SPARSE_INIT))
     torch_device = torch.device(device)
-    if torch_device.type != "cuda" or not torch.cuda.is_available():
-        raise RuntimeError("BPTT hidden-count export requires an available CUDA device")
+    if torch_device.type != "cpu":
+        raise ValueError("BPTT hidden-count export is CPU-only; CUDA is reserved for CM-SNN/FC-SNN BPTT training")
     model = build_bptt_model(
         dataset_config,
         architecture,
@@ -68,6 +69,49 @@ def export_bptt_hidden_counts(
     model.load_state_dict(payload["state_dict"], strict=True)
     model.eval()
 
+    metadata = {
+        "schema": "formal_bptt_layer_count_archive_v2",
+        "dataset_id": cache.dataset_id,
+        "architecture": architecture,
+        "repetition_id": cache.repetition_id,
+        "split_seed": cache.split_seed,
+        "input_cache": str(cache_file),
+        "checkpoint": str(checkpoint_file),
+        "checkpoint_sha256": _sha256(checkpoint_file),
+        "feature_key": "cd_counts",
+        "layer_count_keys": {"rda": "rda_counts", "cd": "cd_counts"},
+        "source_cache_metadata": cache.metadata,
+    }
+    if output.is_file():
+        try:
+            with np.load(output, allow_pickle=False) as archive:
+                existing_metadata = json.loads(str(archive["metadata_json"].item()))
+                existing_rda = np.asarray(archive["rda_counts"])
+                existing_cd = np.asarray(archive["cd_counts"])
+                existing_targets = np.asarray(archive["targets"])
+                existing_splits = np.asarray(archive["split_ids"])
+                existing_ids = np.asarray(archive["sample_ids"])
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            # A corrupt archive can be safely rebuilt.
+            pass
+        else:
+            metadata_matches = all(existing_metadata.get(key) == value for key, value in metadata.items())
+            arrays_match = (
+                existing_rda.ndim == 2 and existing_cd.ndim == 2
+                and existing_rda.dtype == np.uint16 and existing_cd.dtype == np.uint16
+                and existing_rda.shape[0] == cache.spikes.shape[0]
+                and existing_cd.shape[0] == cache.spikes.shape[0]
+                and np.array_equal(existing_targets, cache.targets)
+                and np.array_equal(existing_splits, cache.split_ids)
+                and np.array_equal(existing_ids, cache.sample_ids)
+            )
+            if metadata_matches and arrays_match:
+                return output
+            raise FileExistsError(
+                "Hidden-count archive already exists for different inputs or settings; "
+                "use a new experiment result folder instead of replacing it: " + str(output)
+            )
+
     rda_rows, cd_rows = [], []
     with torch.inference_mode():
         for start in range(0, cache.spikes.shape[0], batch_size):
@@ -77,19 +121,7 @@ def export_bptt_hidden_counts(
             cd_rows.append(hidden_counts["cd"].cpu().numpy())
     rda_counts = np.concatenate(rda_rows, axis=0).astype(np.uint16, copy=False)
     cd_counts = np.concatenate(cd_rows, axis=0).astype(np.uint16, copy=False)
-    metadata = {
-        "schema": "formal_bptt_layer_count_archive_v2",
-        "dataset_id": cache.dataset_id,
-        "architecture": architecture,
-        "repetition_id": cache.repetition_id,
-        "split_seed": cache.split_seed,
-        "input_cache": str(cache_file),
-        "checkpoint": str(checkpoint_file),
-        "feature_key": "cd_counts",
-        "layer_count_keys": {"rda": "rda_counts", "cd": "cd_counts"},
-        "layer_widths": {"rda": int(rda_counts.shape[1]), "cd": int(cd_counts.shape[1])},
-        "source_cache_metadata": cache.metadata,
-    }
+    metadata["layer_widths"] = {"rda": int(rda_counts.shape[1]), "cd": int(cd_counts.shape[1])}
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_suffix(".tmp.npz")
     try:
@@ -107,6 +139,14 @@ def export_bptt_hidden_counts(
         if temporary.exists():
             temporary.unlink()
     return output
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def _require_under(path: Path, root: Path, label: str) -> None:

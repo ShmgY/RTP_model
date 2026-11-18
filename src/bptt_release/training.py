@@ -10,7 +10,7 @@ import sys
 from dataclasses import asdict, is_dataclass
 from itertools import product
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import numpy as np
 
@@ -79,6 +79,7 @@ def train_and_select_bptt_checkpoint(
     *,
     sparse_init_mode: str = FORMAL_SPARSE_INIT,
     resume: bool = True,
+    epoch_progress_callback: Callable[[int, int, int, int, Mapping[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Train clean candidates and select one checkpoint only on validation."""
     cfg = _resolve_config(config)
@@ -104,6 +105,7 @@ def train_and_select_bptt_checkpoint(
     summary_path = output / "training_summary.json"
     checkpoint_path = output / "selected_checkpoint.pt"
     progress_path = output / "training_progress.pt"
+    epoch_progress_path = output / "candidate_epoch_progress.pt"
     snapshot_hash = sha256_file(output / "experiment_snapshot.json")
     if resume and run_action == "resume" and summary_path.is_file() and checkpoint_path.is_file():
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
@@ -127,9 +129,15 @@ def train_and_select_bptt_checkpoint(
         start_candidate = int(progress["completed_candidate_count"])
         if not 0 <= start_candidate <= len(candidates):
             raise ValueError("BPTT progress checkpoint has an invalid candidate index")
+        if "train_generator_state" in progress:
+            train.generator.set_state(progress["train_generator_state"])
     for candidate_index, (learning_rate, weight_decay, dropout) in enumerate(candidates):
         if candidate_index < start_candidate:
             continue
+        if resume and run_action == "resume" and epoch_progress_path.is_file():
+            saved_epoch = torch.load(epoch_progress_path, map_location="cpu", weights_only=False)
+            if int(saved_epoch.get("candidate_index", -1)) < candidate_index:
+                epoch_progress_path.unlink()
         seed = _candidate_seed(cache.split_seed, candidate_index)
         _set_seed(seed, deterministic=bool(cfg["deterministic"]))
         model = build_bptt_model(
@@ -145,11 +153,57 @@ def train_and_select_bptt_checkpoint(
                 raise ValueError("Unsupported BPTT accelerator: " + str(accelerator.get("type")))
             from .cuda_graphs import GraphedBPTTModel
 
-            model = GraphedBPTTModel(model, train_batch_size=int(cfg["batch_size"]))
+            model = GraphedBPTTModel(
+                model,
+                train_batch_size=int(cfg["batch_size"]),
+                progress_label=(
+                    f"{cache.dataset_id} | {architecture} | repeat {cache.repetition_id:02d} "
+                    f"| candidate {candidate_index + 1}/{len(candidates)}"
+                    if cfg["progress"] else None
+                ),
+            )
         optimizer = torch.optim.AdamW(model.parameters(), lr=float(learning_rate), weight_decay=float(weight_decay))
         best_epoch, best_validation, best_state = 0, -float("inf"), None
         epoch_rows = []
-        for epoch in range(1, int(cfg["epochs"]) + 1):
+        start_epoch = 1
+        if resume and run_action == "resume" and epoch_progress_path.is_file():
+            saved_epoch = torch.load(epoch_progress_path, map_location="cpu", weights_only=False)
+            if (saved_epoch.get("snapshot_sha256") != snapshot_hash
+                    or saved_epoch.get("candidate_index") != candidate_index
+                    or saved_epoch.get("candidate_seed") != seed):
+                raise ValueError("BPTT epoch checkpoint does not match the current candidate")
+            completed_epoch = int(saved_epoch["completed_epoch"])
+            if not 1 <= completed_epoch <= int(cfg["epochs"]):
+                raise ValueError("BPTT epoch checkpoint has an invalid epoch index")
+            if len(saved_epoch["epoch_rows"]) != completed_epoch:
+                raise ValueError("BPTT epoch checkpoint has incomplete epoch history")
+            # CUDA Graph capture warms up the model and consumes random numbers.
+            # Capture before restoring parameters and RNG state so the saved
+            # training state starts at the next epoch boundary.
+            if accelerator.get("enabled", False):
+                sample_row = int(np.flatnonzero(cache.split_ids == 0)[0])
+                sample = torch.as_tensor(cache.spikes[sample_row:sample_row + 1], device=device)
+                model(sample)
+            model.load_state_dict(saved_epoch["model_state"])
+            optimizer.load_state_dict(saved_epoch["optimizer_state"])
+            best_epoch = int(saved_epoch["best_epoch"])
+            best_validation = float(saved_epoch["best_validation"])
+            best_state = saved_epoch["best_state"]
+            epoch_rows = list(saved_epoch["epoch_rows"])
+            random.setstate(saved_epoch["python_rng_state"])
+            np.random.set_state(saved_epoch["numpy_rng_state"])
+            torch.set_rng_state(saved_epoch["torch_rng_state"])
+            torch.cuda.set_rng_state_all(saved_epoch["cuda_rng_states"])
+            train.generator.set_state(saved_epoch["train_generator_state"])
+            start_epoch = completed_epoch + 1
+            if cfg["progress"]:
+                print(
+                    f"[{cache.dataset_id} | {architecture} | repeat {cache.repetition_id:02d} "
+                    f"| candidate {candidate_index + 1}/{len(candidates)}] "
+                    f"resumed after epoch {completed_epoch}/{cfg['epochs']}",
+                    flush=True,
+                )
+        for epoch in range(start_epoch, int(cfg["epochs"]) + 1):
             model.train()
             total_loss = total_samples = 0
             for spikes, targets in train:
@@ -167,14 +221,38 @@ def train_and_select_bptt_checkpoint(
                 "validation_accuracy": accuracy,
             }
             epoch_rows.append(row)
-            _render_epoch_progress(
-                cache.dataset_id, architecture, cache.repetition_id, candidate_index + 1,
-                len(candidates), int(cfg["epochs"]), row, best_validation,
-                enabled=bool(cfg["progress"]), final=epoch == int(cfg["epochs"]),
-            )
             if accuracy > best_validation:
                 best_epoch, best_validation = epoch, accuracy
                 best_state = copy.deepcopy({name: value.detach().cpu() for name, value in model.state_dict().items()})
+            epoch_progress_temporary = epoch_progress_path.with_name(epoch_progress_path.name + ".tmp")
+            torch.save({
+                "snapshot_sha256": snapshot_hash,
+                "candidate_index": candidate_index,
+                "candidate_seed": seed,
+                "completed_epoch": epoch,
+                "epoch_rows": epoch_rows,
+                "model_state": {name: value.detach().cpu() for name, value in model.state_dict().items()},
+                "optimizer_state": optimizer.state_dict(),
+                "best_epoch": best_epoch,
+                "best_validation": best_validation,
+                "best_state": best_state,
+                "python_rng_state": random.getstate(),
+                "numpy_rng_state": np.random.get_state(),
+                "torch_rng_state": torch.get_rng_state(),
+                "cuda_rng_states": torch.cuda.get_rng_state_all(),
+                "train_generator_state": train.generator.get_state(),
+            }, epoch_progress_temporary)
+            epoch_progress_temporary.replace(epoch_progress_path)
+            if epoch_progress_callback is None:
+                _render_epoch_progress(
+                    cache.dataset_id, architecture, cache.repetition_id, candidate_index + 1,
+                    len(candidates), int(cfg["epochs"]), row, best_validation,
+                    enabled=bool(cfg["progress"]), final=epoch == int(cfg["epochs"]),
+                )
+            else:
+                epoch_progress_callback(
+                    candidate_index + 1, len(candidates), epoch, int(cfg["epochs"]), row,
+                )
         assert best_state is not None
         row = {
             "candidate_index": candidate_index,
@@ -198,8 +276,10 @@ def train_and_select_bptt_checkpoint(
             "candidate_rows": candidate_rows,
             "selected": selected,
             "selected_state": selected_state,
+            "train_generator_state": train.generator.get_state(),
         }, progress_temporary)
         progress_temporary.replace(progress_path)
+        epoch_progress_path.unlink(missing_ok=True)
 
     assert selected is not None and selected_state is not None
     output.mkdir(parents=True, exist_ok=True)
@@ -250,6 +330,7 @@ def train_and_select_bptt_checkpoint(
     }
     summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     progress_path.unlink(missing_ok=True)
+    epoch_progress_path.unlink(missing_ok=True)
     return summary
 
 
@@ -265,13 +346,11 @@ def _loader(cache, split_id: int, batch_size: int, *, shuffle: bool, seed: int |
 @torch.no_grad()
 def _accuracy(model, loader: DataLoader, device: torch.device) -> float:
     model.eval()
-    correct = total = 0
-    for spikes, targets in loader:
-        prediction = model(spikes.to(device, non_blocking=True)).argmax(dim=1)
-        target = targets.to(device, non_blocking=True)
-        correct += int((prediction == target).sum().item())
-        total += int(target.numel())
-    return float(correct / total)
+    batches = list(loader)
+    spikes = torch.cat([batch[0] for batch in batches]).to(device, non_blocking=True)
+    targets = torch.cat([batch[1] for batch in batches]).to(device, non_blocking=True)
+    predictions = model(spikes).argmax(dim=1)
+    return float((predictions == targets).float().mean().item())
 
 
 def _resolve_config(config: Mapping[str, Any]) -> dict[str, Any]:

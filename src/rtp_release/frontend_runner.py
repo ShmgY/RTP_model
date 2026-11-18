@@ -29,6 +29,30 @@ SEED_LIBRARY_PATH = REPO_ROOT / "config" / "formal_poisson_seed_library.json"
 _PAIR_DELAY_GRID_FIELDS = {"pair_strides", "delay_min_ms", "delay_max_ms", "delay_step_ms"}
 
 
+class _CommandLineProgress:
+    """Small dependency-free progress reporter for terminal and Slurm runs."""
+
+    def __init__(self) -> None:
+        self._status = ""
+        self._completed = 0
+
+    def set_description(self, value: str) -> None:
+        print(value, flush=True)
+
+    def set_chunk_status(self, index: int, total: int, status: str) -> None:
+        self._status = f"{index}/{total} {status}"
+
+    def update(self, amount: int) -> None:
+        self._completed += int(amount)
+        print(
+            f"RTP chunks {self._completed}/{self._total} | {self._status}",
+            flush=True,
+        )
+
+    def set_total(self, total: int) -> None:
+        self._total = int(total)
+
+
 def load_rtp_config(
     path: str | Path, dataset_id: str, variant: str = "small"
 ) -> RTPFrontendConfig:
@@ -86,6 +110,7 @@ def run_dataset_frontend(
     variant: str = "small",
     seed_library_path: str | Path = SEED_LIBRARY_PATH,
     chunk_size: int = 16,
+    record_reset_events: bool = False,
     progress: Any | None = None,
 ) -> Path:
     """Generate seeded Poisson chunks and run the RTP frontend for one repetition."""
@@ -129,6 +154,7 @@ def run_dataset_frontend(
         "seed_library_sha256": sha256_file(seed_library_path),
         "seed_library": json.loads(seed_library_path.read_text(encoding="utf-8")),
         "chunk_size": chunk_size,
+        "record_reset_events": bool(record_reset_events),
         "sample_count": n_samples,
         "poisson_seed_derivation": "repetition master seed plus dataset/sample/subnet stream key",
     }
@@ -140,6 +166,8 @@ def run_dataset_frontend(
     started_at = time.time()
     n_chunks = (n_samples + chunk_size - 1) // chunk_size
     if progress is not None:
+        if hasattr(progress, "set_total"):
+            progress.set_total(n_chunks)
         progress.set_description(
             "{0} | repetition {1} | {2} | {3}/{4} chunks | {5}".format(
                 dataset_id, repetition_id, variant, 0, n_chunks, run_action,
@@ -148,7 +176,7 @@ def run_dataset_frontend(
     for chunk_index, start in enumerate(range(0, n_samples, chunk_size), start=1):
         stop = min(start + chunk_size, n_samples)
         chunk_path = chunks_dir / ("{0:06d}_{1:06d}.npz".format(start, stop))
-        if _rtp_chunk_is_valid(chunk_path, source, start, stop):
+        if _rtp_chunk_is_valid(chunk_path, source, start, stop, record_reset_events):
             if progress is not None:
                 progress.set_chunk_status(chunk_index, n_chunks, "reused")
                 progress.update(1)
@@ -165,6 +193,7 @@ def run_dataset_frontend(
             seed_library_path=seed_library_path,
             start=start,
             stop=stop,
+            record_reset_events=record_reset_events,
         )
         if progress is not None:
             progress.set_chunk_status(chunk_index, n_chunks, "complete")
@@ -196,7 +225,9 @@ def run_dataset_frontend(
     return manifest_path
 
 
-def _rtp_chunk_is_valid(path: Path, source: Any, start: int, stop: int) -> bool:
+def _rtp_chunk_is_valid(
+    path: Path, source: Any, start: int, stop: int, require_reset_events: bool = False,
+) -> bool:
     if not path.is_file():
         return False
     try:
@@ -207,6 +238,12 @@ def _rtp_chunk_is_valid(path: Path, source: Any, start: int, stop: int) -> bool:
                 "rda_event_offsets", "rda_event_feature_indices", "rda_event_time_steps",
             )
             if any(name not in archive.files for name in required):
+                return False
+            if require_reset_events and any(
+                name not in archive.files for name in (
+                    "reset_event_offsets", "reset_event_feature_indices", "reset_event_time_steps", "n_reset",
+                )
+            ):
                 return False
             sample_ids = np.asarray(archive["sample_ids"])
             targets = np.asarray(archive["targets"])
@@ -251,6 +288,7 @@ def _run_chunk_subprocess(
     seed_library_path: Path,
     start: int,
     stop: int,
+    record_reset_events: bool = False,
 ) -> None:
     command = [
         sys.executable,
@@ -266,6 +304,8 @@ def _run_chunk_subprocess(
         "--start", str(start),
         "--stop", str(stop),
     ]
+    if record_reset_events:
+        command.append("--record-reset-events")
     python_paths = [str(SRC_ROOT)]
     inherited = os.environ.get("PYTHONPATH")
     if inherited:
@@ -300,6 +340,7 @@ def _run_worker(
     seed_library_path: Path,
     start: int,
     stop: int,
+    record_reset_events: bool = False,
 ) -> None:
     source = np.load(source_path, allow_pickle=False)
     rates = np.asarray(source["rates_hz"])
@@ -344,9 +385,19 @@ def _run_worker(
             poisson.rasters,
             config,
             cpp_build_directory=build_dir,
+            record_reset_events=record_reset_events,
         )
         cd_offsets, cd_features, cd_steps = pack_spike_events(result.cd_events)
         rda_offsets, rda_features, rda_steps = pack_spike_events(result.rda_events)
+        reset_archive = {}
+        if result.reset_events is not None:
+            reset_offsets, reset_features, reset_steps = pack_spike_events(result.reset_events)
+            reset_archive = {
+            "reset_event_offsets": reset_offsets,
+            "reset_event_feature_indices": reset_features,
+            "reset_event_time_steps": reset_steps,
+            "n_reset": np.asarray(result.reset_spike_counts.shape[1], dtype=np.int32),
+            }
         np.savez_compressed(
             output_path,
             sample_ids=poisson.sample_ids,
@@ -361,6 +412,7 @@ def _run_worker(
             rda_event_offsets=rda_offsets,
             rda_event_feature_indices=rda_features,
             rda_event_time_steps=rda_steps,
+            **reset_archive,
         )
     finally:
         shutil.rmtree(build_dir, ignore_errors=True)
@@ -400,6 +452,7 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--variant", choices=("small", "large"), default="small")
     parser.add_argument("--seed-library", type=Path, default=SEED_LIBRARY_PATH)
     parser.add_argument("--chunk-size", type=int, default=16)
+    parser.add_argument("--record-reset-events", action="store_true")
     parser.add_argument("--worker", action="store_true")
     parser.add_argument("--start", type=int)
     parser.add_argument("--stop", type=int)
@@ -421,6 +474,7 @@ def main() -> None:
             seed_library_path=args.seed_library,
             start=args.start,
             stop=args.stop,
+            record_reset_events=args.record_reset_events,
         )
         return
     run_dataset_frontend(
@@ -432,6 +486,8 @@ def main() -> None:
         variant=args.variant,
         seed_library_path=args.seed_library,
         chunk_size=args.chunk_size,
+        record_reset_events=args.record_reset_events,
+        progress=_CommandLineProgress(),
     )
 
 

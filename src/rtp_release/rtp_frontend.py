@@ -8,6 +8,8 @@ process variation deliberately belong to separate formal steps.
 
 from __future__ import annotations
 
+import json
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -68,6 +70,7 @@ class RTPFrontendResult:
     feature_layout: tuple[tuple[int, int, float], ...]
     rda_spike_counts: np.ndarray
     reset_spike_counts: np.ndarray
+    reset_events: tuple[CDEvents, ...] | None = None
 
 
 def pack_spike_events(events: tuple[CDEvents, ...]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -118,6 +121,8 @@ def simulate_rtp_frontend(
     *,
     cpp_build_directory: str | Path,
     local_mismatch: dict[str, np.ndarray] | None = None,
+    record_reset_events: bool = False,
+    progress_callback=None,
 ) -> RTPFrontendResult:
     """Simulate one independent sample chunk using the formal RTP dynamics.
 
@@ -139,6 +144,7 @@ def simulate_rtp_frontend(
         ms,
         pA,
         prefs,
+        second,
         set_device,
         start_scope,
         volt,
@@ -228,20 +234,30 @@ def simulate_rtp_frontend(
     reset_to_rda = Synapses(
         reset,
         rda,
-        model="reset_depth_scale : volt (constant)",
-        on_pre=(
-            "V_post = -reset_depth_scale / (H_post + reset_depth_epsilon); "
-            "H_post = 0; gate_post = 1"
-        ),
+        on_pre={
+            "capture_reset_voltage": "V_post = -reset_depth_scale / (H_post + reset_depth_epsilon)",
+            "clear_accumulator": "H_post = 0",
+            "open_input_gate": "gate_post = 1",
+        },
         namespace={
+            # These are global scalar constants, not per-synapse variables.
+            # Keeping reset_depth_scale in the synapse model makes Brian2
+            # conservatively warn that the target assignment can depend on
+            # synapse iteration order, even though each RDA target is unique.
+            "reset_depth_scale": config.reset_depth_scale_v * volt,
             "reset_depth_epsilon": config.reset_depth_epsilon,
         },
     )
+    # Preserve the intended sequence explicitly: calculate V from the old H,
+    # then clear H, then reopen the gate. Separate pathways avoid Brian2's
+    # ambiguity warning for multiple dependent writes in one abstract block.
+    reset_to_rda.capture_reset_voltage.order = -3
+    reset_to_rda.clear_accumulator.order = -2
+    reset_to_rda.open_input_gate.order = -1
     reset_to_rda.connect(
         i=np.repeat(np.arange(n_samples, dtype=np.int32), n_rda_per_sample),
         j=rda_indices,
     )
-    reset_to_rda.reset_depth_scale = config.reset_depth_scale_v * volt
 
     cd = NeuronGroup(
         n_cd,
@@ -299,9 +315,9 @@ def simulate_rtp_frontend(
     )
 
     rda_monitor = SpikeMonitor(rda, record=True)
-    reset_monitor = SpikeMonitor(reset, record=False)
+    reset_monitor = SpikeMonitor(reset, record=record_reset_events)
     cd_monitor = SpikeMonitor(cd, record=True)
-    Network(
+    network = Network(
         input_group,
         rda,
         reset,
@@ -314,7 +330,52 @@ def simulate_rtp_frontend(
         rda_monitor,
         reset_monitor,
         cd_monitor,
-    ).run(n_steps * config.dt_ms * ms)
+    )
+    if progress_callback is None:
+        network.run(
+            n_steps * config.dt_ms * ms,
+            report="text",
+            report_period=1.0 * second,
+        )
+    else:
+        # cpp_standalone report callbacks are C++ snippets, not Python
+        # callables. Let the generated executable write its completion fraction
+        # to a small file and relay updates to the notebook from this process.
+        progress_path = build_directory.parent / (build_directory.name + "_progress.txt")
+        progress_code = (
+            "{ std::ofstream progress_file(" + json.dumps(str(progress_path)) +
+            ", std::ios::trunc); progress_file << completed << std::endl; }"
+        )
+        stop_polling = threading.Event()
+        last_fraction = [None]
+
+        def relay_progress() -> None:
+            while not stop_polling.wait(0.25):
+                try:
+                    fraction = float(progress_path.read_text(encoding="utf-8").strip())
+                except (OSError, ValueError):
+                    continue
+                if last_fraction[0] is None or fraction > last_fraction[0]:
+                    last_fraction[0] = fraction
+                    progress_callback(fraction)
+
+        poller = threading.Thread(target=relay_progress, name="brian2-rtp-progress", daemon=True)
+        poller.start()
+        try:
+            network.run(
+                n_steps * config.dt_ms * ms,
+                report=progress_code,
+                report_period=1.0 * second,
+            )
+        finally:
+            stop_polling.set()
+            poller.join(timeout=2.0)
+            try:
+                fraction = float(progress_path.read_text(encoding="utf-8").strip())
+            except (OSError, ValueError):
+                fraction = None
+            if fraction is not None and (last_fraction[0] is None or fraction > last_fraction[0]):
+                progress_callback(fraction)
 
     counts, events = _collect_cd_output(
         np.asarray(cd_monitor.i, dtype=np.int64),
@@ -330,13 +391,25 @@ def simulate_rtp_frontend(
         n_subnets * n_channels,
         config.dt_ms,
     )
+    if record_reset_events:
+        reset_counts, reset_events = _collect_cd_output(
+            np.asarray(reset_monitor.i, dtype=np.int64),
+            np.asarray(reset_monitor.t / ms, dtype=np.float64),
+            n_samples,
+            1,
+            config.dt_ms,
+        )
+    else:
+        reset_counts = np.asarray(reset_monitor.count, dtype=np.int64)
+        reset_events = None
     result = RTPFrontendResult(
         cd_counts=counts,
         cd_events=events,
         rda_events=rda_events,
         feature_layout=layout,
         rda_spike_counts=rda_counts,
-        reset_spike_counts=np.asarray(reset_monitor.count, dtype=np.int64),
+        reset_spike_counts=reset_counts,
+        reset_events=reset_events,
     )
     # The formal runner commonly isolates a chunk in its own worker process,
     # while the DM pipeline simulates small and large variants in one process.

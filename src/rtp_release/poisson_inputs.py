@@ -42,8 +42,13 @@ def generate_hc_trial_chunk(
     n_subnets: int,
     duration_ms: float,
     dt_ms: float,
+    window_steps: tuple[int, int] | None = None,
 ) -> PoissonInputChunk:
-    """Generate one row-addressed HC trial chunk with split-isolated streams."""
+    """Generate one row-addressed HC trial chunk with split-isolated streams.
+
+    If ``window_steps`` is provided, draw the full ``duration_ms`` realization
+    from each row/subnet stream and return only that half-open timestep range.
+    """
     rates = _validate_rates(rates_hz, duration_ms, dt_ms)
     targets = np.asarray(labels, dtype=np.int64)
     identifiers = np.asarray(sample_ids, dtype=np.int64)
@@ -58,8 +63,10 @@ def generate_hc_trial_chunk(
         raise ValueError("HC subset or trial index is invalid")
     n_subnets = _positive_int(n_subnets, "n_subnets")
     n_steps = _n_steps(duration_ms, dt_ms)
+    start_step, stop_step = _validate_window_steps(window_steps, n_steps)
+    output_steps = stop_step - start_step
     subset_names = {value: name for name, value in HC_SUBSETS.items()}
-    rasters = np.zeros((n_samples, n_subnets, rates.shape[1], n_steps), dtype=np.uint8)
+    rasters = np.zeros((n_samples, n_subnets, rates.shape[1], output_steps), dtype=np.uint8)
     for sample_index in range(n_samples):
         for subnet_index in range(n_subnets):
             rasters[sample_index, subnet_index] = _sample_raster(
@@ -74,6 +81,7 @@ def generate_hc_trial_chunk(
                 ),
                 duration_ms,
                 dt_ms,
+                window_steps=(start_step, stop_step),
             )
     return PoissonInputChunk(rasters=rasters, labels=targets, sample_ids=identifiers)
 
@@ -89,6 +97,7 @@ def generate_sensor_poisson_chunk(
     n_subnets: int,
     duration_ms: float,
     dt_ms: float,
+    window_steps: tuple[int, int] | None = None,
 ) -> PoissonInputChunk:
     """Generate one five-subnet Poisson realization for each raw observation.
 
@@ -112,7 +121,9 @@ def generate_sensor_poisson_chunk(
     n_subnets = _positive_int(n_subnets, "n_subnets")
     n_samples, n_channels = rates.shape
     n_steps = _n_steps(duration_ms, dt_ms)
-    rasters = np.zeros((n_samples, n_subnets, n_channels, n_steps), dtype=np.uint8)
+    start_step, stop_step = _validate_window_steps(window_steps, n_steps)
+    output_steps = stop_step - start_step
+    rasters = np.zeros((n_samples, n_subnets, n_channels, output_steps), dtype=np.uint8)
     for sample_index, raw_row_id in enumerate(source_ids):
         for subnet_index in range(n_subnets):
             rasters[sample_index, subnet_index] = _sample_raster(
@@ -126,6 +137,7 @@ def generate_sensor_poisson_chunk(
                 ),
                 duration_ms,
                 dt_ms,
+                window_steps=(start_step, stop_step),
             )
     return PoissonInputChunk(rasters=rasters, labels=targets, sample_ids=source_ids)
 
@@ -135,10 +147,14 @@ def _sample_raster(
     rng: np.random.Generator,
     duration_ms: float,
     dt_ms: float,
+    *,
+    window_steps: tuple[int, int] | None = None,
 ) -> np.ndarray:
     n_steps = _n_steps(duration_ms, dt_ms)
     probabilities = np.asarray(rates_hz, dtype=np.float64) * (dt_ms / 1000.0)
-    return (rng.random((probabilities.size, n_steps)) < probabilities[:, None]).astype(np.uint8)
+    raster = (rng.random((probabilities.size, n_steps)) < probabilities[:, None]).astype(np.uint8)
+    start_step, stop_step = _validate_window_steps(window_steps, n_steps)
+    return raster[:, start_step:stop_step]
 
 
 def _validate_rates(rates_hz: np.ndarray, duration_ms: float, dt_ms: float) -> np.ndarray:
@@ -158,6 +174,19 @@ def _n_steps(duration_ms: float, dt_ms: float) -> int:
     if not np.isclose(n_steps * dt_ms, duration_ms):
         raise ValueError("duration_ms must be an integer multiple of dt_ms")
     return n_steps
+
+
+def _validate_window_steps(
+    window_steps: tuple[int, int] | None, total_steps: int
+) -> tuple[int, int]:
+    if window_steps is None:
+        return 0, total_steps
+    if len(window_steps) != 2:
+        raise ValueError("window_steps must contain [start_step, stop_step]")
+    start_step, stop_step = (int(value) for value in window_steps)
+    if (start_step, stop_step) != tuple(window_steps) or not 0 <= start_step < stop_step <= total_steps:
+        raise ValueError("window_steps must be a valid half-open interval within the full raster")
+    return start_step, stop_step
 
 
 def _positive_int(value: int, name: str) -> int:

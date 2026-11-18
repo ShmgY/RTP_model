@@ -1,4 +1,4 @@
-"""LaTeX/CSV table rendering for the formal RF and RBF-SVM evaluations."""
+"""Table formatting helpers and machine-readable CSV output."""
 
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ def render_accuracy_table(
     summaries: Mapping[str, Mapping[str, Mapping[str, Any]]],
     *,
     family: str,
+    representations: tuple[str, ...] | list[str] | None = None,
     caption: str | None = None,
     label: str | None = None,
 ) -> str:
@@ -49,16 +50,17 @@ def render_accuracy_table(
         r"Representation & HC & Gas Drift & Concentration \\",
         r"\midrule",
     ])
-    for representation, row_label in TABLE_ROWS:
+    table_rows = _select_table_rows(representations)
+    for representation, row_label in table_rows:
         cells = [row_label]
         for dataset_id, _dataset_label in DATASET_COLUMNS:
-            try:
-                metric = summaries[dataset_id][representation]["aggregate"][family]["test_accuracy"]
-            except KeyError as error:
-                raise ValueError(
-                    "Missing summary for " + dataset_id + "/" + representation + "/" + family
-                ) from error
-            cells.append(_format_metric(metric, dagger=(dataset_id == "hc_odor_dataset" and representation == "preprocessed_static")))
+            metric = _lookup_metric(summaries, dataset_id, representation, family)
+            cells.append(
+                "--" if metric is None else _format_metric(
+                    metric,
+                    dagger=(dataset_id == "hc_odor_dataset" and representation == "preprocessed_static"),
+                )
+            )
         lines.append(" & ".join(cells) + r" \\")
     lines.extend([
         r"\bottomrule",
@@ -73,38 +75,53 @@ def render_accuracy_table(
 def write_accuracy_tables(
     summaries: Mapping[str, Mapping[str, Mapping[str, Any]]],
     output_dir: str | Path,
+    *,
+    representations: tuple[str, ...] | list[str] | None = None,
 ) -> dict[str, Path]:
-    """Write separate RF and RBF-SVM LaTeX tables plus a machine-readable CSV."""
+    """Write the machine-readable CSV; notebooks render tables inline."""
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
-    rf = destination / "table_ii_random_forest.tex"
-    svm = destination / "table_rbf_svm.tex"
-    rf.write_text(
-        render_accuracy_table(
-            summaries, family="random_forest",
-            caption="Classification accuracy with random forest readouts.",
-            label="tab:random-forest-readouts",
-        ),
-        encoding="utf-8",
-    )
-    svm.write_text(
-        render_accuracy_table(
-            summaries, family="rbf_svm",
-            caption="Classification accuracy with RBF-SVM readouts.",
-            label="tab:rbf-svm-readouts",
-        ),
-        encoding="utf-8",
-    )
     csv_path = destination / "readout_test_accuracy.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(("family", "representation", "dataset_id", "mean", "std"))
+        table_rows = _select_table_rows(representations)
         for family in ("random_forest", "rbf_svm"):
-            for representation, _ in TABLE_ROWS:
+            for representation, _ in table_rows:
                 for dataset_id, _ in DATASET_COLUMNS:
-                    metric = summaries[dataset_id][representation]["aggregate"][family]["test_accuracy"]
-                    writer.writerow((family, representation, dataset_id, metric["mean"], metric["std"]))
-    return {"random_forest": rf, "rbf_svm": svm, "csv": csv_path}
+                    metric = _lookup_metric(summaries, dataset_id, representation, family)
+                    writer.writerow((
+                        family, representation, dataset_id,
+                        "" if metric is None else metric["mean"],
+                        "" if metric is None else metric["std"],
+                    ))
+    return {"csv": csv_path}
+
+
+def _select_table_rows(
+    representations: tuple[str, ...] | list[str] | None,
+) -> tuple[tuple[str, str], ...]:
+    if representations is None:
+        return TABLE_ROWS
+    requested = tuple(dict.fromkeys(str(name) for name in representations))
+    known = {name: label for name, label in TABLE_ROWS}
+    unknown = [name for name in requested if name not in known]
+    if unknown:
+        raise ValueError("Unknown Table II representations: " + ", ".join(unknown))
+    rows = tuple((name, known[name]) for name, _label in TABLE_ROWS if name in requested)
+    return rows
+
+
+def _lookup_metric(
+    summaries: Mapping[str, Mapping[str, Mapping[str, Any]]],
+    dataset_id: str,
+    representation: str,
+    family: str,
+) -> Mapping[str, Any] | None:
+    try:
+        return summaries[dataset_id][representation]["aggregate"][family]["test_accuracy"]
+    except KeyError:
+        return None
 
 
 TABLE_III_ROWS = (
@@ -134,13 +151,18 @@ def render_table_iii(scores: Mapping[str, Mapping[str, Mapping[str, float]]]) ->
             lines.append(r"\midrule")
         cells = [label, r"\checkmark" if local_learning else r"$\times$"]
         for dataset_id, _dataset_label in DATASET_COLUMNS:
-            try:
-                metric = scores[dataset_id][representation]
-                mean, std = float(metric["mean"]), float(metric["std"])
-            except (KeyError, TypeError, ValueError) as error:
-                raise ValueError("Missing Table III metric for " + dataset_id + "/" + representation) from error
+            metric = scores.get(dataset_id, {}).get(representation)
+            if metric is None:
+                cells.append("--")
+                continue
+            mean, std = float(metric["mean"]), float(metric["std"])
             cell = "{0:.2f} $\\pm$ {1:.2f}\\%".format(mean * 100.0, std * 100.0)
-            if mean >= max(float(scores[dataset_id][row]["mean"]) for row, _, _ in TABLE_III_ROWS):
+            available_means = [
+                float(scores[dataset_id][row]["mean"])
+                for row, _, _ in TABLE_III_ROWS
+                if scores.get(dataset_id, {}).get(row) is not None
+            ]
+            if available_means and mean >= max(available_means):
                 cell = r"\textbf{" + cell + "}"
             cells.append(cell)
         lines.append(" & ".join(cells) + r" \\")
@@ -158,20 +180,23 @@ def write_table_iii(
     scores: Mapping[str, Mapping[str, Mapping[str, float]]],
     output_dir: str | Path,
 ) -> dict[str, Path]:
-    """Write Table III as LaTeX and a machine-readable CSV."""
+    """Write Table III as a machine-readable CSV; notebooks render it inline."""
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
-    tex_path = destination / "table_iii_associative_bptt.tex"
-    tex_path.write_text(render_table_iii(scores), encoding="utf-8")
     csv_path = destination / "table_iii_test_accuracy.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(("representation", "dataset_id", "mean", "std", "local_learning"))
         for representation, _label, local_learning in TABLE_III_ROWS:
             for dataset_id, _dataset_label in DATASET_COLUMNS:
-                metric = scores[dataset_id][representation]
-                writer.writerow((representation, dataset_id, metric["mean"], metric["std"], local_learning))
-    return {"latex": tex_path, "csv": csv_path}
+                metric = scores.get(dataset_id, {}).get(representation)
+                writer.writerow((
+                    representation, dataset_id,
+                    "" if metric is None else metric["mean"],
+                    "" if metric is None else metric["std"],
+                    local_learning,
+                ))
+    return {"csv": csv_path}
 
 
 def render_table_iv(scores: Mapping[str, Mapping[str, Mapping[str, Mapping[str, float]]]]) -> str:
@@ -225,11 +250,9 @@ def write_table_iv(
     scores: Mapping[str, Mapping[str, Mapping[str, Mapping[str, float]]]],
     output_dir: str | Path,
 ) -> dict[str, Path]:
-    """Write Table IV activity metrics as LaTeX and CSV."""
+    """Write Table IV activity metrics as CSV; notebooks render it inline."""
     destination = Path(output_dir)
     destination.mkdir(parents=True, exist_ok=True)
-    tex_path = destination / "table_iv_neuron_activity.tex"
-    tex_path.write_text(render_table_iv(scores), encoding="utf-8")
     csv_path = destination / "table_iv_neuron_activity.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
@@ -244,7 +267,7 @@ def write_table_iv(
                     scores[dataset_id][frontend]["R_CD_per_neuron_per_s"]["relative_mean_percent"],
                     scores[dataset_id][frontend]["R_soma_per_s"]["relative_mean_percent"],
                 ))
-    return {"latex": tex_path, "csv": csv_path}
+    return {"csv": csv_path}
 
 
 def _format_metric(metric: Mapping[str, float], *, dagger: bool) -> str:

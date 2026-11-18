@@ -2,7 +2,11 @@
   "schema": "bptt_experiment_configs_v1",
   "input": {
     "rtp_variant": "small",
-    "time_steps": 5000
+    "time_steps": 5000,
+    "readout_window_ms": [
+      500.0,
+      1000.0
+    ]
   },
   "lif": {
     "initial_decay": 0.99,

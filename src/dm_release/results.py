@@ -180,9 +180,7 @@ def render_figure6_and_table5(
         figure_paths[extension] = path
     plt.close(fig)
 
-    latex, csv_text = _render_table(runs)
-    tex_path = table_dir / "table5_dm_test_accuracy.tex"
+    _latex, csv_text = _render_table(runs)
     csv_path = table_dir / "table5_dm_test_accuracy.csv"
-    tex_path.write_text(latex, encoding="utf-8")
     csv_path.write_text(csv_text, encoding="utf-8")
-    return {**{"figure_" + key: value for key, value in figure_paths.items()}, "table_latex": tex_path, "table_csv": csv_path}
+    return {**{"figure_" + key: value for key, value in figure_paths.items()}, "table_csv": csv_path}

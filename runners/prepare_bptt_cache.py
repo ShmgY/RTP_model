@@ -31,7 +31,11 @@ def main() -> None:
     cache = prepare_bptt_poisson_input_cache(
         experiment, repetition_id=args.repetition, source_path=source, output_path=output,
     )
-    print(f"Prepared BPTT cache: {output} ({cache.spikes.shape[0]} samples, {cache.time_steps} steps)")
+    print(
+        f"Prepared BPTT cache: {output} ({cache.spikes.shape[0]} samples, {cache.time_steps} steps, "
+        f"{cache.metadata['readout_window_ms'][0]:g}-{cache.metadata['readout_window_ms'][1]:g} ms "
+        f"from {cache.metadata['simulation_duration_ms']:g} ms Poisson input)"
+    )
 
 
 if __name__ == "__main__":

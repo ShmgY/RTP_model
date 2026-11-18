@@ -28,7 +28,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repetition", required=True, type=int, choices=range(10), help="Formal seed ID (0–9)")
     parser.add_argument("--output", required=True, type=Path, help="Output .npz under results/")
-    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--device", choices=("cpu",), default="cpu",
+                        help="Associative learning is CPU-only")
     parser.add_argument("--batch-size", type=int, default=18)
     parser.add_argument("--epochs", type=int, help="Override configured epoch count")
     args = parser.parse_args()

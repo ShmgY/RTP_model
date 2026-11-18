@@ -26,9 +26,11 @@
     "random_seed_source": "config/formal_experiment_seed_library.json"
   },
   "associative_readout": {
-    "learning_rate": 1.0,
-    "weight_decay": 0.01,
+    "learning_rate_grid": [0.03, 0.05, 0.1, 0.2, 0.3],
+    "weight_decay_grid": [0.0, 0.01, 0.03, 0.05, 0.1],
     "normalize_pre_rate": true,
+    "selection_metric": "validation_accuracy",
+    "selection_tie_breaking": ["lower_weight_decay", "lower_learning_rate"],
     "supported_frontends": [
       "preprocessed_poisson",
       "random_projection",

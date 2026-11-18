@@ -2,12 +2,19 @@
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
+import multiprocessing
+import queue
+import subprocess
 import tempfile
+import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import fields
+from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 import torch
@@ -203,6 +210,7 @@ def _rtp_config(config: dict[str, Any], variant: str) -> RTPFrontendConfig:
 def simulate_dm_rtp(
     variant: str, *, force: bool = False, config_path: str | Path = CONFIG_PATH,
     result_root: str | Path = RESULT_ROOT,
+    progress_callback: Callable[[float], None] | None = None,
 ) -> Path:
     """Simulate one DM RTP size from the new repo's encoded input archive."""
     if variant not in ("small", "large"):
@@ -233,7 +241,13 @@ def simulate_dm_rtp(
         rasters = np.asarray(encoded["input_rasters"], dtype=np.uint8)
     rtp_config = _rtp_config(config, variant)
     with tempfile.TemporaryDirectory(prefix=f"dm_rtp_{variant}_") as build_directory:
-        result = simulate_rtp_frontend(rasters, rtp_config, cpp_build_directory=Path(build_directory) / "cpp")
+        result = simulate_rtp_frontend(
+            rasters, rtp_config, cpp_build_directory=Path(build_directory) / "cpp",
+            # The frontend relays a normalized [0, 1] completion fraction.
+            # Forward it unchanged; Brian2's report callback signature is not
+            # exposed here because cpp_standalone reports via a generated file.
+            progress_callback=progress_callback,
+        )
     event_offsets, event_features, event_steps = pack_spike_events(result.cd_events)
     rda_offsets, rda_features, rda_steps = pack_spike_events(result.rda_events)
     metadata = {
@@ -285,57 +299,89 @@ def _dm_batches(dataset, seed: int):
     return tuple(_presentation_batches(rows[split], rng) for split in (0, 1, 2))
 
 
-class _SurrogateSpike(torch.autograd.Function):
-    @staticmethod
-    def forward(ctx, value):
-        ctx.save_for_backward(value)
-        return value.gt(0).to(value.dtype)
-
-    @staticmethod
-    def backward(ctx, grad_output):
-        value, = ctx.saved_tensors
-        lens, gamma, height, scale = 0.5, 0.8, 0.15, 15.0
-        gaussian = lambda x, sigma: torch.exp(-(x * x) / (2.0 * sigma * sigma)) / (np.sqrt(2.0 * np.pi) * sigma)
-        grad = gaussian(value, lens) * (1.0 + height) - gaussian(value - lens, scale * lens) * height - gaussian(value + lens, scale * lens) * height
-        return grad_output * grad * gamma
-
-
-_spike = _SurrogateSpike.apply
-
-
-def _noisy_lif(current, membrane, threshold, decay, noise):
-    membrane = decay * membrane + current + torch.randn_like(current) * noise
-    spikes = _spike(membrane - threshold)
-    membrane = torch.clamp_min(membrane * (1.0 - spikes), 0.0)
-    return membrane, spikes
+@lru_cache(maxsize=1)
+def _cpu_lif_kernel():
+    """Compile the CPU readout once per worker; Brian2 also needs this compiler."""
+    source = Path(__file__).with_name("rtp_readout_cpu.cpp")
+    with tempfile.TemporaryDirectory(prefix="dm_lif_cpu_") as directory:
+        library_path = Path(directory) / "rtp_readout_cpu.so"
+        subprocess.run(
+            ["g++", "-O3", "-std=c++17", "-shared", "-fPIC",
+             str(source), "-o", str(library_path)],
+            check=True, capture_output=True, text=True,
+        )
+        library = ctypes.CDLL(str(library_path))
+    function = library.dm_lif_counts
+    array = np.ctypeslib.ndpointer(dtype=np.float32, flags="C_CONTIGUOUS")
+    function.argtypes = [array, array, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                         ctypes.c_float, ctypes.c_float, ctypes.c_float, array]
+    function.restype = None
+    return function
 
 
-def _dense_event_batch(rows, event_offsets, event_features, event_times, time_steps, n_inputs, device):
-    values = np.zeros((len(rows), time_steps, n_inputs), dtype=np.float32)
+def _unique_sample_events(sample_index, event_offsets, event_features, event_times, n_inputs):
+    start, stop = int(event_offsets[sample_index]), int(event_offsets[sample_index + 1])
+    positions = np.unique(
+        event_times[start:stop].astype(np.int64) * n_inputs
+        + event_features[start:stop].astype(np.int64)
+    )
+    return positions // n_inputs, positions % n_inputs
+
+
+def _event_pre_rates(rows, event_data, device):
+    event_offsets, event_features, event_times, _, n_inputs = event_data
+    counts = np.zeros((len(rows), n_inputs), dtype=np.float32)
     for local_index, sample_index in enumerate(rows):
-        start, stop = int(event_offsets[sample_index]), int(event_offsets[sample_index + 1])
-        values[local_index, event_times[start:stop], event_features[start:stop]] = 1.0
-    return torch.from_numpy(values).to(device)
+        _, features = _unique_sample_events(
+            sample_index, event_offsets, event_features, event_times, n_inputs,
+        )
+        counts[local_index] = np.bincount(features, minlength=n_inputs)
+    return torch.from_numpy(counts).to(device)
+
+
+def _event_lif_counts(weights, rows, event_data, config):
+    """Evaluate a long LIF trace from sparse events without a dense raster."""
+    event_offsets, event_features, event_times, time_steps, n_inputs = event_data
+    batch_size, classes = len(rows), weights.shape[0]
+    drive = np.zeros((time_steps, batch_size, classes), dtype=np.float32)
+    weight_array = weights.detach().cpu().numpy()
+    for local_index, sample_index in enumerate(rows):
+        times, features = _unique_sample_events(
+            sample_index, event_offsets, event_features, event_times, n_inputs,
+        )
+        if len(times):
+            np.add.at(drive[:, local_index, :], times, weight_array[:, features].T)
+    # Draw one [batch, class] block per time step, as the former PyTorch loop
+    # did. A single large randn call changes its CPU RNG sequence.
+    noise_tensor = torch.empty(drive.shape, dtype=torch.float32)
+    for step in range(time_steps):
+        noise_tensor[step].copy_(torch.randn_like(noise_tensor[step]))
+    noise = noise_tensor.numpy()
+    counts = np.zeros((batch_size, classes), dtype=np.float32)
+    _cpu_lif_kernel()(
+        drive, noise, int(time_steps), int(batch_size), int(classes),
+        float(config["decay"]), float(config["threshold"]),
+        float(config["noise_std"]), counts,
+    )
+    return torch.from_numpy(counts)
 
 
 def _evaluate_rtp(weights, event_data, batches, targets, config, device):
-    event_offsets, event_features, event_times, time_steps, n_inputs = event_data
     correct = total = 0
-    threshold = torch.full((weights.shape[0],), float(config["threshold"]), device=device)
     for rows in batches:
-        inputs = _dense_event_batch(rows, event_offsets, event_features, event_times, time_steps, n_inputs, device)
-        labels = torch.as_tensor(targets[rows], dtype=torch.long, device=device)
-        membrane = torch.zeros((len(rows), weights.shape[0]), device=device)
-        count = torch.zeros_like(membrane)
-        for step in range(inputs.shape[1]):
-            membrane, spikes = _noisy_lif(inputs[:, step, :] @ weights.T, membrane, threshold, float(config["decay"]), float(config["noise_std"]))
-            count += spikes
+        count = _event_lif_counts(weights, rows, event_data, config)
+        labels = torch.as_tensor(targets[rows], dtype=torch.long)
         correct += int((count.argmax(dim=1) == labels).sum().item())
         total += len(rows)
     return correct / total
 
 
-def _run_rtp_associative(dataset, archive_path: Path, variant: str, seed: int, output: Path, config: dict[str, Any], device: torch.device) -> None:
+def _run_rtp_associative(
+    dataset, archive_path: Path, variant: str, seed: int, output: Path,
+    config: dict[str, Any], device: torch.device,
+    progress_callback: Callable[[dict[str, Any]], None] | None = None,
+    force: bool = False,
+) -> None:
     with np.load(archive_path, allow_pickle=False) as archive:
         event_data = (
             np.asarray(archive["event_offsets"], dtype=np.int64),
@@ -354,22 +400,41 @@ def _run_rtp_associative(dataset, archive_path: Path, variant: str, seed: int, o
     readout_config = config["rtp_associative_readout"]
     weights = torch.zeros((len(dataset.class_names), event_data[4]), device=device)
     train_curve, val_curve, test_curve, test_presentations = [], [], [], []
-    threshold = torch.full((weights.shape[0],), float(readout_config["threshold"]), device=device)
+    epochs = int(readout_config["epochs"])
+    checkpoint_path = output.with_suffix(".checkpoint.npz")
+    identity = {
+        "branch": f"rtp_{variant}", "seed": int(seed),
+        "config": readout_config, "archive_sha256": _sha256(archive_path),
+        "epochs": epochs, "presentations_per_epoch": len(train_batches),
+    }
+    start_epoch = 0
+    saved = None if force else _load_epoch_checkpoint(checkpoint_path, identity, tuple(weights.shape))
+    if saved is not None:
+        metadata, saved_weights, rng_state = saved
+        weights.copy_(torch.from_numpy(saved_weights).to(device))
+        train_curve = list(metadata["train"])
+        val_curve = list(metadata["validation"])
+        test_curve = list(metadata["test"])
+        test_presentations = list(metadata["test_presentations"])
+        start_epoch = int(metadata["completed_epochs"])
+        torch.set_rng_state(torch.from_numpy(rng_state.copy()))
+        if progress_callback is not None:
+            progress_callback({"action": "resume", "completed_epochs": start_epoch,
+                               "epochs": epochs})
 
-    for _epoch in range(int(readout_config["epochs"])):
+    for epoch_index in range(start_epoch, epochs):
         epoch_correct = epoch_total = 0
-        for rows in train_batches:
-            x = _dense_event_batch(rows, *event_data, device)
+        for batch_index, rows in enumerate(train_batches, start=1):
+            if progress_callback is not None:
+                progress_callback({"action": "batch_start", "epoch": epoch_index + 1,
+                                   "epochs": epochs, "batch": batch_index,
+                                   "batches": len(train_batches)})
             y = torch.as_tensor(dataset.targets[rows], dtype=torch.long, device=device)
-            membrane = torch.zeros((len(rows), weights.shape[0]), device=device)
-            output_sum = torch.zeros_like(membrane)
-            for step in range(x.shape[1]):
-                membrane, spikes = _noisy_lif(x[:, step, :] @ weights.T, membrane, threshold, float(readout_config["decay"]), float(readout_config["noise_std"]))
-                output_sum += spikes
+            output_sum = _event_lif_counts(weights, rows, event_data, readout_config).to(device)
             predictions = output_sum.argmax(dim=1)
             epoch_correct += int((predictions == y).sum().item())
             epoch_total += len(rows)
-            pre_rate = x.sum(dim=1)
+            pre_rate = _event_pre_rates(rows, event_data, device)
             if bool(readout_config["normalize_pre_rate"]):
                 pre_rate /= pre_rate.sum(dim=1, keepdim=True).clamp_min(1.0)
             post = torch.nn.functional.one_hot(y, num_classes=weights.shape[0]).to(pre_rate.dtype)
@@ -377,9 +442,27 @@ def _run_rtp_associative(dataset, archive_path: Path, variant: str, seed: int, o
             weights.add_(float(readout_config["learning_rate"]) * delta)
             with torch.random.fork_rng(devices=[device.index] if device.type == "cuda" and device.index is not None else []):
                 test_presentations.append(_evaluate_rtp(weights, event_data, ordered_test, dataset.targets, readout_config, device))
+            if progress_callback is not None:
+                progress_callback({"action": "batch_complete", "epoch": epoch_index + 1,
+                                   "epochs": epochs, "batch": batch_index,
+                                   "batches": len(train_batches)})
         train_curve.append(epoch_correct / epoch_total)
+        if progress_callback is not None:
+            progress_callback({"action": "evaluation", "epoch": epoch_index + 1,
+                               "epochs": epochs})
         val_curve.append(_evaluate_rtp(weights, event_data, val_batches, dataset.targets, readout_config, device))
         test_curve.append(_evaluate_rtp(weights, event_data, test_batches, dataset.targets, readout_config, device))
+        _write_epoch_checkpoint(
+            checkpoint_path, identity, epoch_index + 1, weights,
+            train_curve, val_curve, test_curve, test_presentations,
+        )
+        if progress_callback is not None:
+            progress_callback({
+                "action": "epoch",
+                "epoch": epoch_index + 1, "epochs": epochs,
+                "train_accuracy": train_curve[-1],
+                "validation_accuracy": val_curve[-1], "test_accuracy": test_curve[-1],
+            })
     _write_run(output, {
         "seed": seed, "variant": variant, "config": readout_config,
         "rtp_archive_sha256": _sha256(archive_path),
@@ -387,6 +470,7 @@ def _run_rtp_associative(dataset, archive_path: Path, variant: str, seed: int, o
         "train": train_curve, "validation": val_curve, "test": test_curve,
         "test_presentations": test_presentations,
     })
+    checkpoint_path.unlink(missing_ok=True)
 
 
 def seed_everything(seed: int) -> None:
@@ -403,7 +487,55 @@ def _write_run(output: Path, payload: dict[str, Any]) -> None:
     temporary.replace(output)
 
 
-def _run_spifly_associative(dataset, seed: int, output: Path, config: dict[str, Any], device: torch.device) -> None:
+def _load_epoch_checkpoint(path: Path, identity: dict[str, Any], expected_shape: tuple[int, ...]):
+    if not path.is_file():
+        return None
+    with np.load(path, allow_pickle=False) as saved:
+        metadata = json.loads(str(saved["metadata_json"].item()))
+        if metadata.get("identity") != identity:
+            raise ValueError(f"DM epoch checkpoint belongs to another configuration: {path}")
+        weights = np.asarray(saved["weights"], dtype=np.float32)
+        rng_state = np.asarray(saved["torch_rng_state"], dtype=np.uint8)
+    if weights.shape != expected_shape:
+        raise ValueError(f"DM epoch checkpoint has the wrong weight shape: {path}")
+    completed = int(metadata["completed_epochs"])
+    if not 0 <= completed <= int(identity["epochs"]):
+        raise ValueError(f"DM epoch checkpoint has an invalid epoch count: {path}")
+    for key in ("train", "validation", "test"):
+        if len(metadata[key]) != completed:
+            raise ValueError(f"DM epoch checkpoint has incomplete {key} history: {path}")
+    if len(metadata["test_presentations"]) != completed * int(identity["presentations_per_epoch"]):
+        raise ValueError(f"DM epoch checkpoint has incomplete presentation history: {path}")
+    return metadata, weights, rng_state
+
+
+def _write_epoch_checkpoint(
+    path: Path, identity: dict[str, Any], completed_epochs: int,
+    weights: torch.Tensor, train_curve: list[float], val_curve: list[float],
+    test_curve: list[float], test_presentations: list[float],
+) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    metadata = {
+        "schema": "dm_associative_epoch_v1", "identity": identity,
+        "completed_epochs": completed_epochs, "train": train_curve,
+        "validation": val_curve, "test": test_curve,
+        "test_presentations": test_presentations,
+    }
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    with temporary.open("wb") as stream:
+        np.savez(
+            stream, metadata_json=np.asarray(json.dumps(metadata, sort_keys=True)),
+            weights=weights.detach().cpu().numpy(),
+            torch_rng_state=torch.get_rng_state().numpy(),
+        )
+    temporary.replace(path)
+
+
+def _run_spifly_associative(
+    dataset, seed: int, output: Path, config: dict[str, Any], device: torch.device,
+    progress_callback: Callable[[dict[str, Any]], None] | None = None,
+    force: bool = False,
+) -> None:
     seed_everything(seed)
     model_config = config["spifly_random_sparse_associative"]
     model = build_spifly_associative_model(seed=seed, config={
@@ -427,14 +559,43 @@ def _run_spifly_associative(dataset, seed: int, output: Path, config: dict[str, 
     targets = torch.as_tensor(dataset.targets, dtype=torch.long, device=device)
     train_batches, val_batches, test_batches = _dm_batches(dataset, seed)
     ordered_test = [np.concatenate(test_batches)]
-    history, train_curve, val_curve, test_curve, test_presentations = [], [], [], [], []
+    train_curve, val_curve, test_curve, test_presentations = [], [], [], []
+    epochs = int(model_config["epochs"])
+    source_hash = _sha256(REPO_ROOT / "dataset" / "drosophila_melanogaster_olfactory" / "original" / "drosophila_melanogaster_olfactory_traces.npz")
+    checkpoint_path = output.with_suffix(".checkpoint.npz")
+    identity = {
+        "branch": "spifly_associative", "seed": int(seed),
+        "config": model_config, "source_sha256": source_hash,
+        "epochs": epochs, "presentations_per_epoch": len(train_batches),
+    }
+    start_epoch = 0
+    saved = None if force else _load_epoch_checkpoint(
+        checkpoint_path, identity, tuple(model.associative_weight.shape),
+    )
+    if saved is not None:
+        metadata, saved_weights, rng_state = saved
+        model.associative_weight.copy_(torch.from_numpy(saved_weights).to(device))
+        train_curve = list(metadata["train"])
+        val_curve = list(metadata["validation"])
+        test_curve = list(metadata["test"])
+        test_presentations = list(metadata["test_presentations"])
+        start_epoch = int(metadata["completed_epochs"])
+        torch.set_rng_state(torch.from_numpy(rng_state.copy()))
+        if progress_callback is not None:
+            progress_callback({"action": "resume", "completed_epochs": start_epoch,
+                               "epochs": epochs})
 
-    for epoch in range(int(model_config["epochs"])):
+    for epoch in range(start_epoch, epochs):
+        epoch_started = time.perf_counter()
         correct = total = 0
-        for rows in train_batches:
+        for batch_index, rows in enumerate(train_batches, start=1):
+            if progress_callback is not None:
+                progress_callback({"action": "batch_start", "epoch": epoch + 1,
+                                   "epochs": epochs, "batch": batch_index,
+                                   "batches": len(train_batches)})
             idx = torch.as_tensor(rows, dtype=torch.long, device=device)
-            output = model(traces[idx], labels=targets[idx], learning_enabled=True)
-            predictions = output["output_counts"].argmax(dim=1)
+            model_output = model(traces[idx], labels=targets[idx], learning_enabled=True)
+            predictions = model_output["output_counts"].argmax(dim=1)
             correct += int((predictions == targets[idx]).sum().item())
             total += len(rows)
             with torch.random.fork_rng(devices=[device.index] if device.type == "cuda" and device.index is not None else []):
@@ -442,26 +603,52 @@ def _run_spifly_associative(dataset, seed: int, output: Path, config: dict[str, 
                 with torch.inference_mode():
                     scores = model(traces[test_idx])["output_counts"]
                 test_presentations.append(float((scores.argmax(dim=1) == targets[test_idx]).float().mean().item()))
+            if progress_callback is not None:
+                progress_callback({"action": "batch_complete", "epoch": epoch + 1,
+                                   "epochs": epochs, "batch": batch_index,
+                                   "batches": len(train_batches)})
         train_curve.append(correct / total)
+        if progress_callback is not None:
+            progress_callback({"action": "evaluation", "epoch": epoch + 1,
+                               "epochs": epochs})
         for batches, store in ((val_batches, val_curve), (test_batches, test_curve)):
             indices = np.concatenate(batches)
             idx = torch.as_tensor(indices, dtype=torch.long, device=device)
             with torch.inference_mode():
                 scores = model(traces[idx])["output_counts"]
             store.append(float((scores.argmax(dim=1) == targets[idx]).float().mean().item()))
+        _write_epoch_checkpoint(
+            checkpoint_path, identity, epoch + 1, model.associative_weight,
+            train_curve, val_curve, test_curve, test_presentations,
+        )
+        if progress_callback is not None:
+            progress_callback({
+                "action": "epoch",
+                "epoch": epoch + 1, "epochs": int(model_config["epochs"]),
+                "train_accuracy": train_curve[-1],
+                "validation_accuracy": val_curve[-1], "test_accuracy": test_curve[-1],
+                "elapsed_seconds": time.perf_counter() - epoch_started,
+            })
     _write_run(output, {
         "seed": seed, "config": model_config,
-        "dataset_source_sha256": _sha256(REPO_ROOT / "dataset" / "drosophila_melanogaster_olfactory" / "original" / "drosophila_melanogaster_olfactory_traces.npz"),
+        "dataset_source_sha256": source_hash,
         "protocol": "Spi-Fly random-sparse spiking frontend with online associative hidden-to-output learning",
         "train": train_curve, "validation": val_curve, "test": test_curve,
         "test_presentations": test_presentations,
     })
+    checkpoint_path.unlink(missing_ok=True)
 
 
-def _run_spifly_bptt(dataset, seed: int, output: Path, config: dict[str, Any], device: torch.device, result_root: Path) -> None:
+def _run_spifly_bptt(
+    dataset, seed: int, output: Path, config: dict[str, Any], device: torch.device,
+    result_root: Path, progress_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> None:
     from .spifly_bptt import train_spifly_bptt
 
-    result = train_spifly_bptt(dataset, seed=seed, config=config["spifly_bptt"], device=device)
+    result = train_spifly_bptt(
+        dataset, seed=seed, config=config["spifly_bptt"], device=device,
+        progress_callback=progress_callback,
+    )
     result["dataset_source_sha256"] = _sha256(REPO_ROOT / "dataset" / "drosophila_melanogaster_olfactory" / "original" / "drosophila_melanogaster_olfactory_traces.npz")
     _write_run(result_root / "bptt_pretraining" / f"seed_{seed}.json", {
         "seed": seed,
@@ -470,9 +657,128 @@ def _run_spifly_bptt(dataset, seed: int, output: Path, config: dict[str, Any], d
     _write_run(output, result)
 
 
+def _dm_learning_worker(branch, config, result_root, archive_paths, source_hash, force, event_queue):
+    """Run one independent CPU learning route in a spawned process."""
+    torch.set_num_threads(1)
+    try:
+        torch.set_num_interop_threads(1)
+    except RuntimeError:
+        pass
+    dataset = load_drosophila_olfactory_dataset()
+    root = Path(result_root)
+    device = torch.device("cpu")
+
+    def emit(stage, action, **details):
+        event_queue.put({"stage": stage, "action": action, "branch": branch, **details})
+
+    def forward_progress(stage, seed, **extra):
+        def callback(row):
+            details = dict(row)
+            action = details.pop("action", "epoch")
+            emit(stage, action, seed=int(seed), device="cpu", **extra, **details)
+        return callback
+
+    if branch.startswith("rtp_"):
+        variant = branch.removeprefix("rtp_")
+        archive_path = Path(archive_paths[variant])
+        for seed in config["rtp_associative_readout"].get(
+                "random_seed_ids", config["spifly_bptt"]["random_seed_ids"]):
+            output = root / "runs" / branch / f"seed_{seed}.json"
+            if output.is_file() and not force:
+                previous = json.loads(output.read_text(encoding="utf-8"))
+                if (previous.get("config") != config["rtp_associative_readout"]
+                        or previous.get("variant") != variant
+                        or previous.get("rtp_archive_sha256") != _sha256(archive_path)
+                        or len(previous.get("test_presentations", [])) != 150):
+                    raise ValueError("Existing RTP readout run is stale or incomplete; set force=True: " + str(output))
+                output.with_suffix(".checkpoint.npz").unlink(missing_ok=True)
+                emit("rtp_associative", "reused", variant=variant, seed=int(seed), run=str(output))
+                continue
+            emit("rtp_associative", "start", variant=variant, seed=int(seed), device="cpu", run=str(output))
+            _run_rtp_associative(
+                dataset, archive_path, variant, int(seed), output, config, device,
+                progress_callback=forward_progress("rtp_associative", seed, variant=variant),
+                force=force,
+            )
+            emit("rtp_associative", "complete", variant=variant, seed=int(seed), run=str(output))
+    elif branch == "spifly_associative":
+        for seed in config["spifly_random_sparse_associative"]["random_seed_ids"]:
+            output = root / "runs" / "spifly" / f"seed_{seed}.json"
+            if output.is_file() and not force:
+                previous = json.loads(output.read_text(encoding="utf-8"))
+                if (previous.get("config") != config["spifly_random_sparse_associative"]
+                        or previous.get("dataset_source_sha256") != source_hash
+                        or len(previous.get("test_presentations", [])) != 150):
+                    raise ValueError("Existing Spi-Fly associative run is stale or incomplete; set force=True: " + str(output))
+                output.with_suffix(".checkpoint.npz").unlink(missing_ok=True)
+                emit("spifly_associative", "reused", seed=int(seed), run=str(output))
+                continue
+            emit("spifly_associative", "start", seed=int(seed), device="cpu", run=str(output))
+            _run_spifly_associative(
+                dataset, int(seed), output, config, device,
+                progress_callback=forward_progress("spifly_associative", seed),
+                force=force,
+            )
+            emit("spifly_associative", "complete", seed=int(seed), run=str(output))
+    elif branch == "spifly_bptt":
+        for seed in config["spifly_bptt"]["random_seed_ids"]:
+            output = root / "runs" / "bptt" / f"seed_{seed}.json"
+            pretraining_path = root / "bptt_pretraining" / f"seed_{seed}.json"
+            if output.is_file() and not force:
+                previous = json.loads(output.read_text(encoding="utf-8"))
+                if (previous.get("config") != config["spifly_bptt"]
+                        or previous.get("dataset_source_sha256") != source_hash
+                        or len(previous.get("test_presentations", [])) != 150):
+                    raise ValueError("Existing Spi-Fly BPTT run is stale or incomplete; set force=True: " + str(output))
+                if not pretraining_path.is_file():
+                    _write_run(pretraining_path, {"seed": int(seed), "test": previous["initial_test_accuracy"]})
+                emit("spifly_bptt", "reused", seed=int(seed), device="cpu", run=str(output))
+                continue
+            emit("spifly_bptt", "start", seed=int(seed), device="cpu", run=str(output))
+            _run_spifly_bptt(
+                dataset, int(seed), output, config, device, root,
+                progress_callback=lambda row, seed=int(seed): emit(
+                    "spifly_bptt", "epoch", seed=seed, device="cpu", **row,
+                ),
+            )
+            emit("spifly_bptt", "complete", seed=int(seed), device="cpu", run=str(output))
+    else:
+        raise ValueError(f"Unknown DM learning branch: {branch}")
+    emit("learning_branch", "complete")
+    return branch
+
+
+def _dm_rtp_frontend_worker(variant, config_path, result_root, force,
+                            include_rtp_simulation, event_queue):
+    """Build one RTP archive in an isolated process and stream its progress."""
+    branch = f"rtp_{variant}"
+    output = Path(result_root) / "archives" / f"dm_rtp_{variant}.npz"
+    event_queue.put({"stage": "rtp_frontend", "action": "start", "branch": branch,
+                     "variant": variant, "output": str(output)})
+    if (force or not output.is_file()) and not include_rtp_simulation:
+        raise FileNotFoundError(
+            "DM RTP archive is missing and include_rtp_simulation=False: " + str(output)
+        )
+
+    archive_path = simulate_dm_rtp(
+        variant,
+        force=force,
+        config_path=config_path,
+        result_root=result_root,
+        progress_callback=lambda fraction: event_queue.put({
+            "stage": "rtp_frontend", "action": "progress", "branch": branch,
+            "variant": variant, "completed_fraction": float(fraction),
+        }),
+    )
+    event_queue.put({"stage": "rtp_frontend", "action": "complete", "branch": branch,
+                     "variant": variant, "archive": str(archive_path)})
+    return str(archive_path)
+
+
 def run_dm_pipeline(
     *, device: str = "cpu", force: bool = False, include_rtp_simulation: bool = True,
     config_path: str | Path = CONFIG_PATH, result_root: str | Path = RESULT_ROOT,
+    progress_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Path]:
     """Run all DM stages, persisting each stage before downstream loading."""
     config = load_dm_config(config_path)
@@ -489,58 +795,147 @@ def run_dm_pipeline(
         previous = json.loads(manifest_path.read_text(encoding="utf-8"))
         if previous.get("config") != config or previous.get("dataset_source_sha256") != source_hash or previous.get("split_sha256") != split_hash:
             raise ValueError("Existing DM run manifest does not match current config/data; set force=True")
-    encode_dm_inputs(force=force, config_path=config_path, result_root=result_root)
-    archive_paths = {}
-    for variant in ("small", "large"):
-        archive_path = result_root / "archives" / f"dm_rtp_{variant}.npz"
-        if archive_path.is_file() and not force:
-            # Reuse only after the archive validates against current config and input raster.
-            archive_path = simulate_dm_rtp(variant, config_path=config_path, result_root=result_root)
-        else:
-            if not include_rtp_simulation:
-                raise FileNotFoundError(
-                    "DM RTP archive is missing and include_rtp_simulation=False: " + str(archive_path)
+    def report(stage: str, action: str, **details: Any) -> None:
+        if progress_callback is not None:
+            progress_callback({"stage": stage, "action": action, **details})
+
+    context = multiprocessing.get_context("spawn")
+    branches = ("rtp_small", "rtp_large", "spifly_associative", "spifly_bptt")
+    if device != "cpu":
+        report("device", "override", requested=device, selected="cpu",
+               reason="05 runs all four learning branches concurrently on CPU")
+    report("learning", "parallel_start", branches=list(branches), device="cpu", workers=4)
+
+    with context.Manager() as manager:
+        events = manager.Queue()
+        with ProcessPoolExecutor(max_workers=4, mp_context=context) as executor:
+            pending = {}
+            worker_errors: list[str] = []
+
+            def harvest(future, *, branch: str, stage: str):
+                """Collect worker failures without stopping the event pump."""
+                try:
+                    return future.result()
+                except Exception as exc:
+                    message = f"{branch}: {type(exc).__name__}: {exc}"
+                    worker_errors.append(message)
+                    report(stage, "failed", branch=branch, error=message)
+                    return None
+
+            # Spi-Fly reads the original analog traces, so start both branches
+            # while the shared raster and the two RTP archives are being built.
+            for branch in ("spifly_associative", "spifly_bptt"):
+                future = executor.submit(
+                    _dm_learning_worker, branch, config, str(result_root), {},
+                    source_hash, force, events,
                 )
-            archive_path = simulate_dm_rtp(variant, force=force, config_path=config_path, result_root=result_root)
-        archive_paths[variant] = archive_path
+                pending[future] = branch
 
-    torch_device = torch.device(device)
-    for variant in ("small", "large"):
-        for seed in config["spifly_bptt"]["random_seed_ids"]:
-            output = result_root / "runs" / ("rtp_" + variant) / f"seed_{seed}.json"
-            if output.is_file() and not force:
-                previous = json.loads(output.read_text(encoding="utf-8"))
-                if (previous.get("config") != config["rtp_associative_readout"]
-                        or previous.get("variant") != variant
-                        or previous.get("rtp_archive_sha256") != _sha256(archive_paths[variant])
-                        or len(previous.get("test_presentations", [])) != 150):
-                    raise ValueError("Existing RTP readout run is stale or incomplete; set force=True: " + str(output))
+            def prepare_shared_inputs():
+                events.put({"stage": "analog_to_spiking", "action": "start",
+                            "output": str(result_root / "inputs" / "dm_analog_lif_spikes.npz")})
+                raster_path = encode_dm_inputs(
+                    force=force, config_path=config_path, result_root=result_root,
+                )
+                events.put({"stage": "analog_to_spiking", "action": "complete"})
+                return raster_path
+
+            with ThreadPoolExecutor(max_workers=1) as preparation_executor:
+                preparation = preparation_executor.submit(prepare_shared_inputs)
+                last_heartbeat = time.monotonic()
+
+                def pump_events(timeout=0.2):
+                    nonlocal last_heartbeat
+                    try:
+                        event = events.get(timeout=timeout)
+                    except queue.Empty:
+                        pass
+                    else:
+                        report(event.pop("stage"), event.pop("action"), **event)
+                        while True:
+                            try:
+                                event = events.get_nowait()
+                            except queue.Empty:
+                                break
+                            report(event.pop("stage"), event.pop("action"), **event)
+                    if time.monotonic() - last_heartbeat >= 5.0:
+                        report("learning", "heartbeat")
+                        last_heartbeat = time.monotonic()
+
+                # Only the shared raster is a prerequisite for the RTP
+                # frontends. Keep pumping other workers while encoding runs,
+                # but do not wait for the long Spi-Fly/BPTT training branches
+                # to finish before submitting small/large RTP.
+                while not preparation.done():
+                    pump_events()
+                    for future in list(pending):
+                        if future.done():
+                            harvest(future, branch=pending[future], stage="learning_branch")
+                            del pending[future]
+                try:
+                    raster_path = preparation.result()
+                except Exception as exc:
+                    message = f"shared analog-to-spiking preparation: {type(exc).__name__}: {exc}"
+                    worker_errors.append(message)
+                    report("analog_to_spiking", "failed", error=message)
+                    raster_path = None
+
+            if raster_path is not None:
+                # One archive per RTP size contains every DM sample. All ten
+                # associative seeds for that size read this same complete archive,
+                # so a seed cannot start while its archive is still being written.
+                # Small and large remain independent: each begins readout as soon
+                # as its own archive is complete.
+                frontend_futures = {
+                    executor.submit(
+                        _dm_rtp_frontend_worker, variant, str(config_path), str(result_root),
+                        force, include_rtp_simulation, events,
+                    ): variant
+                    for variant in ("small", "large")
+                }
             else:
-                _run_rtp_associative(dataset, archive_paths[variant], variant, int(seed), output, config, torch_device)
-    for seed in config["spifly_bptt"]["random_seed_ids"]:
-        output = result_root / "runs" / "spifly" / f"seed_{seed}.json"
-        if output.is_file() and not force:
-            previous = json.loads(output.read_text(encoding="utf-8"))
-            if (previous.get("config") != config["spifly_random_sparse_associative"]
-                    or previous.get("dataset_source_sha256") != source_hash
-                    or len(previous.get("test_presentations", [])) != 150):
-                raise ValueError("Existing Spi-Fly associative run is stale or incomplete; set force=True: " + str(output))
-        else:
-            _run_spifly_associative(dataset, int(seed), output, config, torch_device)
-    for seed in config["spifly_bptt"]["random_seed_ids"]:
-        output = result_root / "runs" / "bptt" / f"seed_{seed}.json"
-        pretraining_path = result_root / "bptt_pretraining" / f"seed_{seed}.json"
-        if output.is_file() and not force:
-            previous = json.loads(output.read_text(encoding="utf-8"))
-            if (previous.get("config") != config["spifly_bptt"]
-                    or previous.get("dataset_source_sha256") != source_hash
-                    or len(previous.get("test_presentations", [])) != 150):
-                raise ValueError("Existing Spi-Fly BPTT run is stale or incomplete; set force=True: " + str(output))
-            if not pretraining_path.is_file():
-                _write_run(pretraining_path, {"seed": int(seed), "test": previous["initial_test_accuracy"]})
-        else:
-            _run_spifly_bptt(dataset, int(seed), output, config, torch_device, result_root)
+                frontend_futures = {}
+                for branch in ("rtp_small", "rtp_large"):
+                    report("rtp_frontend", "failed", branch=branch,
+                           error="Skipped because shared analog-to-spiking preparation failed")
 
+            while frontend_futures or pending:
+                pump_events()
+                for future, variant in list(frontend_futures.items()):
+                    if future.done():
+                        archive_result = harvest(
+                            future, branch=f"rtp_{variant}", stage="rtp_frontend",
+                        )
+                        del frontend_futures[future]
+                        branch = f"rtp_{variant}"
+                        if archive_result is not None:
+                            learner = executor.submit(
+                                _dm_learning_worker, branch, config, str(result_root),
+                                {variant: str(Path(archive_result))}, source_hash, force, events,
+                            )
+                            pending[learner] = branch
+                        else:
+                            report("learning_branch", "failed", branch=branch,
+                                   error="Skipped because RTP frontend worker failed")
+                for future in list(pending):
+                    if future.done():
+                        harvest(future, branch=pending[future], stage="learning_branch")
+                        del pending[future]
+            while True:
+                try:
+                    event = events.get_nowait()
+                except queue.Empty:
+                    break
+                report(event.pop("stage"), event.pop("action"), **event)
+
+            if worker_errors:
+                raise RuntimeError("One or more DM pipeline workers failed:\n- " + "\n- ".join(worker_errors))
+
+    archive_paths = {
+        variant: result_root / "archives" / f"dm_rtp_{variant}.npz"
+        for variant in ("small", "large")
+    }
+    report("render", "start", output=str(result_root / "figures"))
     paths = render_figure6_and_table5(
         result_root,
         pretraining_root=result_root / "bptt_pretraining",
@@ -556,4 +951,5 @@ def run_dm_pipeline(
         "outputs": {key: str(path.relative_to(REPO_ROOT)) for key, path in paths.items()},
     }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    report("render", "complete", outputs={key: str(value) for key, value in paths.items()})
     return paths

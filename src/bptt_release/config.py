@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from rtp_release.frontend_runner import load_rtp_config
+from rtp_release.readout_window import load_rtp_readout_window
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -38,11 +39,16 @@ def load_bptt_experiment_config(
     lif_config = dict(payload["lif"])
     variant = str(input_config["rtp_variant"])
     rtp_config = load_rtp_config(REPO_ROOT / "config" / "rtp_frontend_configs.json", dataset_id, variant)
+    rtp_readout_window_ms = load_rtp_readout_window(REPO_ROOT / "config" / "rtp_frontend_configs.json")
+    bptt_readout_window_ms = tuple(float(value) for value in input_config["readout_window_ms"])
+    if bptt_readout_window_ms != rtp_readout_window_ms:
+        raise ValueError("BPTT input window must match the configured RTP readout window")
     dataset_config = {
         "DATASET_ID": dataset_id,
         "N_INPUT_CHANNELS": int(registered["input_channels"]),
         "N_GAS_CLASSES" if dataset_id != "hc_odor_dataset" else "N_ODOR_CLASSES": int(registered["class_count"]),
         "RTP_FRONTEND_CONFIG": rtp_config,
+        "BPTT_INPUT_WINDOW_MS": bptt_readout_window_ms,
         "BPTT_INPUT_TIME_STEPS": int(input_config["time_steps"]),
         "BPTT_LIF_INITIAL_DECAY": float(lif_config["initial_decay"]),
         "BPTT_LIF_TAU_MEM_MS": float(lif_config["tau_mem_ms"]),

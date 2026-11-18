@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import numpy as np
 import torch
@@ -13,6 +13,7 @@ from torch import nn
 
 from rtp_release.frontend_runner import load_rtp_config
 from rtp_release.rtp_frontend import make_pair_delay_layout
+from rtp_release.readout_window import load_rtp_readout_window
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -51,6 +52,23 @@ def save_random_projection_matrix(
         "shared_across_repetitions": True,
     }
     output.parent.mkdir(parents=True, exist_ok=True)
+    if output.is_file():
+        try:
+            with np.load(output, allow_pickle=False) as archive:
+                existing_weights = np.asarray(archive["synaptic_weight"])
+                existing_metadata = json.loads(str(archive["metadata_json"].item()))
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            # An incomplete or corrupt artifact can be safely rebuilt.
+            pass
+        else:
+            if existing_metadata != metadata:
+                raise FileExistsError(
+                    "A projection matrix already exists with different settings; "
+                    "use a new MODEL_RELEASE_RUN_TAG instead of replacing it: " + str(output)
+                )
+            if existing_weights.shape != (n_outputs, n_inputs) or not np.isfinite(existing_weights).all():
+                raise ValueError("Existing projection matrix is incomplete or invalid: " + str(output))
+            return output
     temporary = output.with_suffix(".tmp.npz")
     try:
         np.savez_compressed(
@@ -154,6 +172,7 @@ def export_random_projection_counts(
     repetition_id: int,
     batch_size: int = 32,
     device: str | torch.device = "cpu",
+    batch_progress_callback: Callable[[int, int, int, int], None] | None = None,
 ) -> Path:
     """Project a prepared Poisson cache and save aligned per-neuron counts."""
     if batch_size < 1:
@@ -177,13 +196,19 @@ def export_random_projection_counts(
         raise ValueError("Input cache labels, sample IDs, and splits must align with spikes")
     if source_metadata.get("dataset_id") != dataset_id or int(source_metadata.get("repetition_id", -1)) != int(repetition_id):
         raise ValueError("Input cache metadata does not match the requested dataset and repetition")
+    expected_window = load_rtp_readout_window()
+    actual_window = tuple(float(value) for value in source_metadata.get("readout_window_ms", ()))
+    expected_rtp = load_rtp_config(_RTP_CONFIG, dataset_id, "small")
+    expected_duration = float(expected_rtp.duration_ms)
+    if (source_metadata.get("schema") != "bptt_poisson_input_cache_v2"
+            or actual_window != expected_window
+            or not np.isclose(float(source_metadata.get("simulation_duration_ms", -1.0)), expected_duration)
+            or not np.isclose(float(source_metadata.get("dt_ms", -1.0)), model.dt_ms)
+            or not np.isclose(float(source_metadata.get("dt_ms", -1.0)), expected_rtp.dt_ms)
+            or spikes.shape[2] != int(round((expected_window[1] - expected_window[0]) / model.dt_ms))
+            or not np.isclose(float(source_metadata.get("presentation_ms", -1.0)), expected_window[1] - expected_window[0])):
+        raise ValueError("Random projection input must use the BPTT Poisson cache cropped to the configured RTP readout window")
     model = model.to(device).eval()
-    feature_batches = []
-    with torch.inference_mode():
-        for start in range(0, spikes.shape[0], batch_size):
-            batch = torch.as_tensor(spikes[start:start + batch_size], device=device)
-            feature_batches.append(model(batch).cpu().numpy())
-    features = np.concatenate(feature_batches, axis=0).astype(np.uint16, copy=False)
     metadata = {
         "schema": "formal_random_projection_count_archive_v1",
         "dataset_id": dataset_id,
@@ -192,11 +217,62 @@ def export_random_projection_counts(
         "input_cache": str(Path(input_cache_path).resolve()),
         "dt_ms": model.dt_ms,
         "time_steps": int(spikes.shape[2]),
+        "simulation_duration_ms": float(source_metadata["simulation_duration_ms"]),
+        "readout_window_ms": list(actual_window),
         "feature_width": int(model.n_outputs),
         "weight_seed": model.weight_seed,
         "rtp_variant": model.rtp_variant,
+        "projection_parameters": {
+            "decay": model.decay,
+            "threshold": model.threshold,
+            "weight_initialization": "xavier_uniform",
+        },
         "source_metadata": source_metadata,
     }
+    if output.is_file():
+        try:
+            with np.load(output, allow_pickle=False) as archive:
+                existing_features = np.asarray(archive["expansion_counts"])
+                existing_targets = np.asarray(archive["targets"])
+                existing_sample_ids = np.asarray(archive["sample_ids"])
+                existing_split_ids = np.asarray(archive["split_ids"])
+                existing_metadata = json.loads(str(archive["metadata_json"].item()))
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            # An incomplete or corrupt artifact can be safely rebuilt.
+            pass
+        else:
+            if existing_metadata != metadata:
+                raise FileExistsError(
+                    "Random-projection features already exist for different inputs or settings; "
+                    "use a new MODEL_RELEASE_RUN_TAG instead of replacing them: " + str(output)
+                )
+            expected_shape = (spikes.shape[0], model.n_outputs)
+            if (
+                existing_features.shape != expected_shape
+                or existing_features.dtype != np.uint16
+                or not np.array_equal(existing_targets, targets)
+                or not np.array_equal(existing_sample_ids, sample_ids)
+                or not np.array_equal(existing_split_ids, split_ids)
+            ):
+                raise ValueError("Existing random-projection archive is incomplete or inconsistent: " + str(output))
+            print("Reusing completed random-projection archive:", output, flush=True)
+            if batch_progress_callback is not None:
+                total_batches = (spikes.shape[0] + batch_size - 1) // batch_size
+                batch_progress_callback(total_batches, total_batches, spikes.shape[0], spikes.shape[0])
+            return output
+
+    feature_batches = []
+    with torch.inference_mode():
+        starts = range(0, spikes.shape[0], batch_size)
+        total_batches = (spikes.shape[0] + batch_size - 1) // batch_size
+        for batch_index, start in enumerate(starts, start=1):
+            batch = torch.as_tensor(spikes[start:start + batch_size], device=device)
+            feature_batches.append(model(batch).cpu().numpy())
+            if batch_progress_callback is not None:
+                batch_progress_callback(
+                    batch_index, total_batches, min(start + batch.shape[0], spikes.shape[0]), spikes.shape[0],
+                )
+    features = np.concatenate(feature_batches, axis=0).astype(np.uint16, copy=False)
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_suffix(".tmp.npz")
     try:

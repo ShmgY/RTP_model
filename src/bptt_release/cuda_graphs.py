@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import torch
@@ -21,23 +22,43 @@ class _ForwardHolder(nn.Module):
 class GraphedBPTTModel(nn.Module):
     """Capture a BPTT training batch's forward/backward work for CUDA replay."""
 
-    def __init__(self, model: nn.Module, *, train_batch_size: int) -> None:
+    def __init__(
+        self,
+        model: nn.Module,
+        *,
+        train_batch_size: int,
+        progress_label: str | None = None,
+    ) -> None:
         super().__init__()
         if train_batch_size < 1:
             raise ValueError("train_batch_size must be positive")
         self.inner = model
         self.train_batch_size = int(train_batch_size)
+        self.progress_label = progress_label
         self._graphs: dict[tuple[int, ...], Any] = {}
 
     def _capture(self, example: torch.Tensor) -> Any:
         if not torch.cuda.is_available() or example.device.type != "cuda":
             raise RuntimeError("CUDA Graph BPTT requires inputs and model on an available CUDA device")
+        started = time.perf_counter()
+        if self.progress_label:
+            print(
+                f"[{self.progress_label}] capturing CUDA Graph for "
+                f"batch={int(example.shape[0])}, time_steps={int(example.shape[-1])}...",
+                flush=True,
+            )
         holder = _ForwardHolder(self.inner)
         with torch.enable_grad():
             graph = torch.cuda.make_graphed_callables(holder, (example,))
         # Capture performs a warmup backward pass; discard its parameter gradients.
         for parameter in self.inner.parameters():
             parameter.grad = None
+        if self.progress_label:
+            print(
+                f"[{self.progress_label}] CUDA Graph capture complete "
+                f"({time.perf_counter() - started:.1f}s)",
+                flush=True,
+            )
         return graph
 
     def forward(self, input_spikes: torch.Tensor) -> torch.Tensor:

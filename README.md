@@ -3,9 +3,14 @@
 This repository contains the data, configs, and runtime for formal RTP frontend,
 BPTT, fixed-feature, associative-learning, and classical-readout experiments.
 The main-experiment RTP frontend parameters (`n_subnets=5`) are in
-`config/rtp_frontend_configs.json`. Each dataset has `small` and `large`
-variants; they share the selected neuron parameters and differ only in the
-pair-delay grid (pair strides and delay bounds/step).
+`config/rtp_frontend_configs.json`. The current default simulates 1000 ms and
+uses only the 500–1000 ms tail for downstream RTP evaluation: timestamped CD
+events become count features for classical ML, and the raw CD raster goes to
+associative readout. Each dataset has `small` and `large` variants; they share
+the selected neuron parameters and differ only in the pair-delay grid (pair
+strides and delay bounds/step).
+The prior 1.8 s configuration is retained as
+`config/rtp_frontend_configs_1p8s_legacy.json`.
 
 ## Install
 
@@ -24,8 +29,9 @@ top-level configs and datasets remain available at runtime.
 PyTorch is listed as a project dependency; installing it separately first lets
 users select the correct CPU/CUDA wheel. A standalone wheel is not a supported
 deployment format because runtime configs and datasets are repository assets.
-Classical ML evaluation needs the `ml` extra. The BPTT trainer needs a CUDA
-device for training; cache preparation and model construction can run on CPU.
+Classical ML evaluation needs the `ml` extra. CUDA is reserved for CM-SNN and
+FC-SNN BPTT training. RTP simulation, BPTT cache preparation and feature export,
+associative learning, random projection, and classical evaluation run on CPU.
 Run from the repository root so relative config paths resolve. The `src/`
 layout is installed by pip; setting `PYTHONPATH=src` is also supported.
 
@@ -149,8 +155,11 @@ CM-SNN (`topology_matched`) follows the selected RTP pair/delay connectivity;
 FC-SNN (`dense`) uses dense connections at the same layer widths. Their
 settings and the training grid are in `config/bptt_experiment_configs.json`.
 `runners/prepare_bptt_cache.py` builds the formal Poisson cache from a prepared
-source archive. The same source archive can be shared with the RTP frontend;
-the BPTT cache uses the configured input window and deterministic seed keys.
+source archive. It generates the full 1 s Poisson sequence with the same
+sample/subnet seed streams as RTP, then stores only the configured 500–1000 ms
+window for BPTT. The window is declared in
+`config/bptt_experiment_configs.json` and must match the RTP readout window;
+cache metadata records both the full simulation duration and cropped interval.
 `runners/train_bptt.py` starts validation-selected training for either architecture.
 
 Random-control frontends live separately in `src/random_control_release/`.

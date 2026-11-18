@@ -12,6 +12,7 @@ from .associative_learning import (
     AssociativeFeatureSet,
     AssociativeLearningReadout,
     build_associative_readout,
+    fit_select_associative_readout,
     load_associative_features,
 )
 from .spifly_associative import (
@@ -29,6 +30,7 @@ __all__ = [
     "SpiFlyAssociativeSNN",
     "build_random_projection_model",
     "build_associative_readout",
+    "fit_select_associative_readout",
     "build_spifly_associative_model",
     "export_random_projection_counts",
     "encode_drosophila_analog_traces",

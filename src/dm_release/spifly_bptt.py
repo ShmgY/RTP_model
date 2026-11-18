@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+import time
+from typing import Any, Callable
 
 import numpy as np
 import torch
@@ -122,7 +123,10 @@ def _accuracy(model, traces, targets, batches, amp, device, *, grad_enabled=Fals
     return correct / total
 
 
-def train_spifly_bptt(dataset, *, seed: int, config: dict[str, Any], device="cpu") -> dict[str, Any]:
+def train_spifly_bptt(
+    dataset, *, seed: int, config: dict[str, Any], device="cpu",
+    progress_callback: Callable[[dict[str, Any]], None] | None = None,
+) -> dict[str, Any]:
     seed_everything(seed)
     device = torch.device(device)
     traces = torch.as_tensor(dataset.traces, dtype=torch.float32, device=device)
@@ -143,7 +147,9 @@ def train_spifly_bptt(dataset, *, seed: int, config: dict[str, Any], device="cpu
         initial_test = _accuracy(model, traces, targets, test_once, config["input_amplitude"], device)
 
     train_curve, validation_curve, test_curve, presentation_curve = [], [], [], []
-    for _epoch in range(int(config["epochs"])):
+    epochs = int(config["epochs"])
+    for epoch_index in range(epochs):
+        epoch_started = time.perf_counter()
         correct = total = 0
         for rows in train_batches:
             indices = torch.as_tensor(rows, dtype=torch.long, device=device)
@@ -161,6 +167,15 @@ def train_spifly_bptt(dataset, *, seed: int, config: dict[str, Any], device="cpu
         train_curve.append(correct / total)
         validation_curve.append(_accuracy(model, traces, targets, validation_batches, config["input_amplitude"], device))
         test_curve.append(_accuracy(model, traces, targets, test_batches, config["input_amplitude"], device))
+        if progress_callback is not None:
+            progress_callback({
+                "epoch": epoch_index + 1,
+                "epochs": epochs,
+                "train_accuracy": train_curve[-1],
+                "validation_accuracy": validation_curve[-1],
+                "test_accuracy": test_curve[-1],
+                "elapsed_seconds": time.perf_counter() - epoch_started,
+            })
     return {
         "seed": int(seed),
         "config": config,

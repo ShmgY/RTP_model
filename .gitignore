@@ -2,6 +2,12 @@ __pycache__/
 *.py[cod]
 results/*
 !results/.gitkeep
+!results/tuning/
+results/tuning/*
+!results/tuning/README.md
+!results/tuning/.gitkeep
+config/tuning/*
+!config/tuning/README.md
 **/_cpp_*/
 build/
 dist/

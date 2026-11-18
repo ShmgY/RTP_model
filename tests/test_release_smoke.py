@@ -76,7 +76,8 @@ class ReleaseSmokeTests(unittest.TestCase):
             )
             config = SimpleNamespace(
                 DATASET_ID="uci_gas_drift", N_INPUT_CHANNELS=2,
-                RTP_FRONTEND_CONFIG=SimpleNamespace(n_subnets=1, dt_ms=0.1),
+                RTP_FRONTEND_CONFIG=SimpleNamespace(n_subnets=1, dt_ms=0.1, duration_ms=1000.0),
+                BPTT_INPUT_WINDOW_MS=(999.5, 1000.0),
                 BPTT_INPUT_TIME_STEPS=5, input={"normalize_rates": False},
             )
             created = prepare_bptt_poisson_input_cache(
