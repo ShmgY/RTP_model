@@ -119,12 +119,25 @@ class ReleaseSmokeTests(unittest.TestCase):
         self.assertIn("70.00 $\\pm$ 2.00\\%", svm)
         self.assertIn("RTP-large CD count", rf)
 
-    def test_full_pipeline_notebook_code_cells_parse(self):
-        notebook = json.loads((ROOT / "model_release_experiments.ipynb").read_text(encoding="utf-8"))
-        code_cells = [cell for cell in notebook["cells"] if cell["cell_type"] == "code"]
-        self.assertGreaterEqual(len(code_cells), 5)
-        for cell in code_cells:
-            ast.parse("".join(cell["source"]))
+    def test_split_pipeline_notebook_code_cells_parse(self):
+        notebooks = (
+            "01_rtp_frontends.ipynb",
+            "02_bptt_snn.ipynb",
+            "03_random_projection.ipynb",
+            "04_readout_and_activity_evaluation.ipynb",
+            "05_dm_figure6_table5.ipynb",
+            "06_rtp_subnet_count_figure7.ipynb",
+        )
+        for name in notebooks:
+            with self.subTest(notebook=name):
+                notebook = json.loads((ROOT / name).read_text(encoding="utf-8"))
+                code_cells = [
+                    cell for cell in notebook["cells"]
+                    if cell["cell_type"] == "code" and "".join(cell["source"]).strip()
+                ]
+                self.assertTrue(code_cells)
+                for cell in code_cells:
+                    ast.parse("".join(cell["source"]))
 
 
 if __name__ == "__main__":
