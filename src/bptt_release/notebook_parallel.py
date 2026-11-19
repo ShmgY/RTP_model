@@ -18,6 +18,38 @@ from .poisson_input_cache import prepare_bptt_poisson_input_cache
 from .training import train_and_select_bptt_checkpoint
 
 
+def fixed_hyperparameters_for_task(
+    config_path: str | Path, dataset_id: str, repetition_id: int, architecture_key: str,
+) -> dict | None:
+    """Return the archived validation-selected settings for one BPTT model."""
+    payload = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    block = payload.get("fixed_hyperparameters_by_repeat")
+    if block is None and payload.get("schema") == "bptt_fixed_hyperparameters_by_repeat_v1":
+        block = payload
+    if not block:
+        return None
+    try:
+        return dict(block["parameters"][dataset_id][architecture_key][f"repeat_{int(repetition_id):02d}"])
+    except KeyError as error:
+        raise ValueError(
+            f"No fixed BPTT hyperparameters for {dataset_id}/{architecture_key}/"
+            f"repeat_{int(repetition_id):02d}"
+        ) from error
+
+
+def bptt_candidate_count_for_task(
+    config_path: str | Path, dataset_id: str, repetition_id: int, architecture_key: str,
+    training_config: dict | None = None,
+) -> int:
+    """Report one candidate when this run has archived fixed hyperparameters."""
+    if fixed_hyperparameters_for_task(config_path, dataset_id, repetition_id, architecture_key) is not None:
+        return 1
+    payload = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    training = training_config or payload["training"]
+    return (len(training["learning_rates"]) * len(training["weight_decays"])
+            * len(training["hidden_to_output_dropouts"]))
+
+
 def run_bptt_notebook_task(
     task_number: int,
     dataset_id: str,
@@ -26,6 +58,7 @@ def run_bptt_notebook_task(
     source_path: str,
     result_root: str,
     config_path: str,
+    selected_hyperparameters_path: str | None,
     event_queue,
 ) -> dict[str, str]:
     """Train and export one model, sending small progress records to the notebook."""
@@ -49,7 +82,11 @@ def run_bptt_notebook_task(
     log_path = root / "bptt" / "worker_logs" / f"task_{task_number:02d}.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     report("start", dataset_id=dataset_id, repetition_id=repetition_id,
-           architecture_key=architecture_key, log=str(log_path))
+           architecture_key=architecture_key, log=str(log_path),
+           candidates=bptt_candidate_count_for_task(
+               selected_hyperparameters_path or config_path,
+               dataset_id, repetition_id, architecture_key,
+           ))
 
     with log_path.open("a", encoding="utf-8", buffering=1) as log:
         with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
@@ -65,6 +102,20 @@ def run_bptt_notebook_task(
 
             training_config = dict(experiment.training)
             training_config["device"] = "cuda:0"
+            fixed = fixed_hyperparameters_for_task(
+                selected_hyperparameters_path or config_path,
+                dataset_id, repetition_id, architecture_key,
+            )
+            if fixed is not None:
+                training_config["learning_rates"] = (float(fixed["learning_rate"]),)
+                training_config["weight_decays"] = (float(fixed["weight_decay"]),)
+                training_config["hidden_to_output_dropouts"] = (
+                    float(fixed["hidden_to_output_dropout"]),
+                )
+                training_config["hyperparameter_protocol"] = (
+                    "fixed_from_prior_same_repeat_architecture_validation_selection"
+                )
+                training_config["hyperparameter_source"] = fixed["source_summary"]
             completed_candidates = 0
             completed_epoch = 0
             progress_path = run_dir / "training_progress.pt"

@@ -102,6 +102,7 @@ def init() -> Path:
     bptt, _ = prepare_notebook_run(
         EXPERIMENTS, "table_ii_bptt",
         config_files={"bptt": CONFIG / "bptt_experiment_configs.json",
+                      "bptt_selected_hyperparameters": CONFIG / "bptt_preselected_hyperparameters.json",
                       "rtp_frontend": CONFIG / "rtp_frontend_configs.json",
                       "poisson_seed_library": CONFIG / "formal_poisson_seed_library.json"},
         parameters={"datasets": list(DATASETS), "repetitions": list(REPETITIONS),
@@ -194,7 +195,8 @@ def _task_bptt(root: Path, dataset: str, repetition: int, architecture: str, ind
     result = run_bptt_notebook_task(
         index + 1, dataset, repetition, architecture,
         str(_source(dataset, repetition)), str(root),
-        str(CONFIG / "bptt_experiment_configs.json"), _TerminalEvents(),
+        str(CONFIG / "bptt_experiment_configs.json"),
+        str(CONFIG / "bptt_preselected_hyperparameters.json"), _TerminalEvents(),
     )
     _atomic_json(root / "task_references" / dataset / architecture / f"repeat_{repetition:02d}.json",
                  {"dataset_id": dataset, "repetition_id": repetition,
