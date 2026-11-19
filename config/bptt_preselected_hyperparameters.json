@@ -1,0 +1,301 @@
+{
+  "schema": "bptt_fixed_hyperparameters_by_repeat_v1",
+  "source": "prior validation-selected BPTT hyperparameter sweep; frozen values are stored in this formal configuration",
+  "selection_protocol": "Reuse the prior clean-validation-selected LR, weight decay, and hidden-to-output dropout for the matching dataset, architecture, and repetition. Retrain on the current 500 ms / 5000-step cache and select epoch on the current validation split.",
+  "source_input_presentation_ms": 50.0,
+  "current_input_time_steps": 5000,
+  "current_input_readout_window_ms": [
+    500.0,
+    1000.0
+  ],
+  "parameters": {
+    "hc_odor_dataset": {
+      "cm_snn": {
+        "repeat_01": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.935,
+          "source_candidate_index": 4,
+          "source_best_epoch": 80,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_02": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.893,
+          "source_candidate_index": 0,
+          "source_best_epoch": 69,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_03": {
+          "learning_rate": 0.0003,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.854,
+          "source_candidate_index": 12,
+          "source_best_epoch": 77,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_04": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.88,
+          "source_candidate_index": 4,
+          "source_best_epoch": 74,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_05": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.849,
+          "source_candidate_index": 0,
+          "source_best_epoch": 41,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        }
+      },
+      "fc_snn": {
+        "repeat_01": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.15,
+          "source_validation_accuracy": 0.942,
+          "source_candidate_index": 5,
+          "source_best_epoch": 78,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_02": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.945,
+          "source_candidate_index": 4,
+          "source_best_epoch": 77,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_03": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.15,
+          "source_validation_accuracy": 0.94,
+          "source_candidate_index": 5,
+          "source_best_epoch": 79,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_04": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.3,
+          "source_validation_accuracy": 0.934,
+          "source_candidate_index": 6,
+          "source_best_epoch": 72,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_05": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.15,
+          "source_validation_accuracy": 0.929,
+          "source_candidate_index": 5,
+          "source_best_epoch": 72,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        }
+      }
+    },
+    "uci_gas_drift": {
+      "cm_snn": {
+        "repeat_01": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.3,
+          "source_validation_accuracy": 0.71,
+          "source_candidate_index": 6,
+          "source_best_epoch": 68,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_02": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.6633333333333333,
+          "source_candidate_index": 0,
+          "source_best_epoch": 51,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_03": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.64,
+          "source_candidate_index": 0,
+          "source_best_epoch": 70,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_04": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.6266666666666667,
+          "source_candidate_index": 0,
+          "source_best_epoch": 62,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_05": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.6566666666666666,
+          "source_candidate_index": 0,
+          "source_best_epoch": 64,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        }
+      },
+      "fc_snn": {
+        "repeat_01": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.3,
+          "source_validation_accuracy": 0.8,
+          "source_candidate_index": 6,
+          "source_best_epoch": 55,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_02": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.77,
+          "source_candidate_index": 4,
+          "source_best_epoch": 76,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_03": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.45,
+          "source_validation_accuracy": 0.73,
+          "source_candidate_index": 7,
+          "source_best_epoch": 65,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_04": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.45,
+          "source_validation_accuracy": 0.7666666666666667,
+          "source_candidate_index": 3,
+          "source_best_epoch": 78,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_05": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.3,
+          "source_validation_accuracy": 0.7633333333333333,
+          "source_candidate_index": 2,
+          "source_best_epoch": 62,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        }
+      }
+    },
+    "uci_drift_concentration": {
+      "cm_snn": {
+        "repeat_01": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.6933333333333334,
+          "source_candidate_index": 4,
+          "source_best_epoch": 27,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_02": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.15,
+          "source_validation_accuracy": 0.68,
+          "source_candidate_index": 1,
+          "source_best_epoch": 36,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_03": {
+          "learning_rate": 0.0003,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.6766666666666666,
+          "source_candidate_index": 12,
+          "source_best_epoch": 75,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_04": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.7033333333333334,
+          "source_candidate_index": 4,
+          "source_best_epoch": 42,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_05": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.0,
+          "source_validation_accuracy": 0.62,
+          "source_candidate_index": 4,
+          "source_best_epoch": 57,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        }
+      },
+      "fc_snn": {
+        "repeat_01": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.45,
+          "source_validation_accuracy": 0.8633333333333333,
+          "source_candidate_index": 3,
+          "source_best_epoch": 62,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_02": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.15,
+          "source_validation_accuracy": 0.8633333333333333,
+          "source_candidate_index": 5,
+          "source_best_epoch": 67,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_03": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.45,
+          "source_validation_accuracy": 0.8466666666666667,
+          "source_candidate_index": 3,
+          "source_best_epoch": 79,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_04": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0001,
+          "hidden_to_output_dropout": 0.45,
+          "source_validation_accuracy": 0.8466666666666667,
+          "source_candidate_index": 7,
+          "source_best_epoch": 60,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        },
+        "repeat_05": {
+          "learning_rate": 0.001,
+          "weight_decay": 0.0,
+          "hidden_to_output_dropout": 0.45,
+          "source_validation_accuracy": 0.8666666666666667,
+          "source_candidate_index": 3,
+          "source_best_epoch": 61,
+          "source_summary": "prior clean-validation-selected BPTT run; selected numerical values are recorded in this configuration"
+        }
+      }
+    }
+  }
+}

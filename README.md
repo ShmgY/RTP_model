@@ -9,8 +9,8 @@ events become count features for classical ML, and the raw CD raster goes to
 associative readout. Each dataset has `small` and `large` variants; they share
 the selected neuron parameters and differ only in the pair-delay grid (pair
 strides and delay bounds/step).
-The prior 1.8 s configuration is retained as
-`config/rtp_frontend_configs_1p8s_legacy.json`.
+The former 1.8 s configuration is historical and is kept only in the local
+working copy; the repository contains the current formal 1 s configuration.
 
 ## Install
 
@@ -264,6 +264,8 @@ formatting live in `evaluation_release`.
 CM-SNN (`topology_matched`) follows the selected RTP pair/delay connectivity;
 FC-SNN (`dense`) uses dense connections at the same layer widths. Their
 settings and the training grid are in `config/bptt_experiment_configs.json`.
+The frozen per-repetition learning-rate, weight-decay, and dropout selections
+used by Notebook 02 are in `config/bptt_preselected_hyperparameters.json`.
 `runners/prepare_bptt_cache.py` builds the formal Poisson cache from a prepared
 source archive. It generates the full 1 s Poisson sequence with the same
 sample/subnet seed streams as RTP, then stores only the configured 500–1000 ms
