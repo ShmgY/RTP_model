@@ -106,7 +106,8 @@ def init() -> Path:
                       "rtp_frontend": CONFIG / "rtp_frontend_configs.json",
                       "poisson_seed_library": CONFIG / "formal_poisson_seed_library.json"},
         parameters={"datasets": list(DATASETS), "repetitions": list(REPETITIONS),
-                    "architectures": list(ARCHITECTURES), "device": "cuda:0"},
+                    "architectures": list(ARCHITECTURES), "device": "cuda:0",
+                    "reproducibility_policy": "cross_machine_v1"},
         inputs=source_paths,
     )
     projection, _ = prepare_notebook_run(

@@ -16,7 +16,7 @@ import numpy as np
 
 # CUDA requires this to be set before the first CUDA context is initialized
 # when deterministic algorithms are enabled.
-os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
 
 import torch
 import torch.nn.functional as functional
@@ -88,7 +88,8 @@ def train_and_select_bptt_checkpoint(
     _require_under(Path(output_dir).resolve(), RESULTS_ROOT.resolve(), "BPTT training output")
     cache = load_bptt_poisson_input_cache(cache_path)
     snapshot = {
-        "schema": "bptt_experiment_snapshot_v1",
+        "schema": "bptt_experiment_snapshot_v2",
+        "reproducibility_policy": "cross_machine_v1",
         "dataset_id": cache.dataset_id,
         "architecture": str(architecture),
         "sparse_init_mode": str(sparse_init_mode),
@@ -156,6 +157,7 @@ def train_and_select_bptt_checkpoint(
             model = GraphedBPTTModel(
                 model,
                 train_batch_size=int(cfg["batch_size"]),
+                dropout_mask_enabled=float(dropout) > 0.0,
                 progress_label=(
                     f"{cache.dataset_id} | {architecture} | repeat {cache.repetition_id:02d} "
                     f"| candidate {candidate_index + 1}/{len(candidates)}"
@@ -183,7 +185,12 @@ def train_and_select_bptt_checkpoint(
             if accelerator.get("enabled", False):
                 sample_row = int(np.flatnonzero(cache.split_ids == 0)[0])
                 sample = torch.as_tensor(cache.spikes[sample_row:sample_row + 1], device=device)
-                model(sample)
+                sample_mask = None
+                if float(dropout) > 0.0:
+                    sample_mask = _canonical_dropout_mask(
+                        seed, completed_epoch, 0, 1, int(model.spec.n_cd), float(dropout),
+                    ).to(device)
+                model(sample, sample_mask)
             model.load_state_dict(saved_epoch["model_state"])
             optimizer.load_state_dict(saved_epoch["optimizer_state"])
             best_epoch = int(saved_epoch["best_epoch"])
@@ -206,9 +213,18 @@ def train_and_select_bptt_checkpoint(
         for epoch in range(start_epoch, int(cfg["epochs"]) + 1):
             model.train()
             total_loss = total_samples = 0
-            for spikes, targets in train:
+            for batch_index, (spikes, targets) in enumerate(train):
                 optimizer.zero_grad(set_to_none=True)
-                loss = functional.cross_entropy(model(spikes.to(device, non_blocking=True)), targets.to(device, non_blocking=True))
+                model_input = spikes.to(device, non_blocking=True)
+                dropout_mask = None
+                if float(dropout) > 0.0:
+                    dropout_mask = _canonical_dropout_mask(
+                        seed, epoch, batch_index, int(spikes.shape[0]),
+                        int(model.spec.n_cd), float(dropout),
+                    ).to(device, non_blocking=True)
+                loss = functional.cross_entropy(
+                    model(model_input, dropout_mask), targets.to(device, non_blocking=True),
+                )
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), float(cfg["gradient_clip_norm"]))
                 optimizer.step()
@@ -356,6 +372,8 @@ def _accuracy(model, loader: DataLoader, device: torch.device) -> float:
 def _resolve_config(config: Mapping[str, Any]) -> dict[str, Any]:
     resolved = default_bptt_training_config()
     resolved.update(dict(config))
+    if not bool(resolved["deterministic"]):
+        raise ValueError("cross_machine_v1 requires deterministic=True")
     if int(resolved["epochs"]) < 1 or int(resolved["batch_size"]) < 1 or float(resolved["gradient_clip_norm"]) <= 0.0:
         raise ValueError("epochs, batch_size, and gradient_clip_norm must be positive")
     if not resolved["learning_rates"] or not resolved["weight_decays"] or not resolved["hidden_to_output_dropouts"]:
@@ -387,6 +405,25 @@ def _candidate_seed(split_seed: int, candidate_index: int) -> int:
     return int((int(split_seed) * 1_000_003 + int(candidate_index) * 97_409) % ((1 << 63) - 1))
 
 
+def _canonical_dropout_mask(
+    candidate_seed: int,
+    epoch: int,
+    batch_index: int,
+    batch_size: int,
+    n_cd: int,
+    dropout: float,
+) -> torch.Tensor:
+    """Generate dropout from a keyed CPU PCG64 stream, independent of CUDA RNG."""
+    seed_sequence = np.random.SeedSequence(
+        [int(candidate_seed), int(epoch), int(batch_index), 0x525450]
+    )
+    generator = np.random.Generator(np.random.PCG64(seed_sequence))
+    keep_probability = 1.0 - float(dropout)
+    values = generator.random((int(batch_size), int(n_cd)), dtype=np.float32)
+    mask = (values < keep_probability).astype(np.float32) / np.float32(keep_probability)
+    return torch.from_numpy(mask)
+
+
 def _set_seed(seed: int, *, deterministic: bool) -> None:
     random.seed(seed)
     np.random.seed(int(seed) % (np.iinfo(np.uint32).max + 1))
@@ -395,7 +432,9 @@ def _set_seed(seed: int, *, deterministic: bool) -> None:
     if deterministic:
         torch.backends.cudnn.benchmark = False
         torch.backends.cudnn.deterministic = True
-        torch.use_deterministic_algorithms(True, warn_only=True)
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
+        torch.use_deterministic_algorithms(True, warn_only=False)
 
 
 def _render_epoch_progress(

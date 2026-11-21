@@ -43,6 +43,8 @@ All configurations used by notebooks 01–05 are tracked under `config/`:
 configurations, old configurations, and smoke-run artifacts are local-only;
 they are excluded from the repository. The formal RTP configuration is
 described in [`config/rtp_frontend_configs.md`](config/rtp_frontend_configs.md).
+The cross-machine reproducibility policy and the processor-sensitive numeric
+paths for notebooks 01–05 are documented in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
 
 ## Installation
 

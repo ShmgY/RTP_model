@@ -15,8 +15,12 @@ class _ForwardHolder(nn.Module):
         self.model = model
         self._forward = model.forward
 
-    def forward(self, input_spikes: torch.Tensor) -> torch.Tensor:
-        return self._forward(input_spikes)
+    def forward(
+        self, input_spikes: torch.Tensor, dropout_mask: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        if dropout_mask is None:
+            return self._forward(input_spikes)
+        return self._forward(input_spikes, dropout_mask)
 
 
 class GraphedBPTTModel(nn.Module):
@@ -27,6 +31,7 @@ class GraphedBPTTModel(nn.Module):
         model: nn.Module,
         *,
         train_batch_size: int,
+        dropout_mask_enabled: bool = False,
         progress_label: str | None = None,
     ) -> None:
         super().__init__()
@@ -34,10 +39,11 @@ class GraphedBPTTModel(nn.Module):
             raise ValueError("train_batch_size must be positive")
         self.inner = model
         self.train_batch_size = int(train_batch_size)
+        self.dropout_mask_enabled = bool(dropout_mask_enabled)
         self.progress_label = progress_label
         self._graphs: dict[tuple[int, ...], Any] = {}
 
-    def _capture(self, example: torch.Tensor) -> Any:
+    def _capture(self, example: torch.Tensor, dropout_mask: torch.Tensor | None) -> Any:
         if not torch.cuda.is_available() or example.device.type != "cuda":
             raise RuntimeError("CUDA Graph BPTT requires inputs and model on an available CUDA device")
         started = time.perf_counter()
@@ -49,7 +55,8 @@ class GraphedBPTTModel(nn.Module):
             )
         holder = _ForwardHolder(self.inner)
         with torch.enable_grad():
-            graph = torch.cuda.make_graphed_callables(holder, (example,))
+            examples = (example, dropout_mask) if dropout_mask is not None else (example,)
+            graph = torch.cuda.make_graphed_callables(holder, examples)
         # Capture performs a warmup backward pass; discard its parameter gradients.
         for parameter in self.inner.parameters():
             parameter.grad = None
@@ -61,20 +68,29 @@ class GraphedBPTTModel(nn.Module):
             )
         return graph
 
-    def forward(self, input_spikes: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, input_spikes: torch.Tensor, dropout_mask: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         if not self.training:
             return self.inner(input_spikes)
+        if self.dropout_mask_enabled != (dropout_mask is not None):
+            raise ValueError("CUDA Graph input does not match the configured dropout-mask policy")
         batch_size = int(input_spikes.shape[0])
         if batch_size > self.train_batch_size:
             raise ValueError("Training batch exceeds the configured CUDA Graph batch size")
         shape_key = tuple(int(size) for size in input_spikes.shape[1:])
         graph = self._graphs.get(shape_key)
         if graph is None:
-            graph = self._capture(self._pad(input_spikes))
+            graph_mask = self._pad(dropout_mask) if dropout_mask is not None else None
+            graph = self._capture(self._pad(input_spikes), graph_mask)
             self._graphs[shape_key] = graph
         if batch_size < self.train_batch_size:
             input_spikes = self._pad(input_spikes)
-        return graph(input_spikes)[:batch_size]
+            if dropout_mask is not None:
+                dropout_mask = self._pad(dropout_mask)
+        if dropout_mask is None:
+            return graph(input_spikes)[:batch_size]
+        return graph(input_spikes, dropout_mask)[:batch_size]
 
     def _pad(self, input_spikes: torch.Tensor) -> torch.Tensor:
         padded = input_spikes.new_zeros((self.train_batch_size, *input_spikes.shape[1:]))

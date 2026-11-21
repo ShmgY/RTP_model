@@ -72,6 +72,7 @@ def evaluate_classical_readouts(
             previous_rows = {int(row["repetition_id"]): row for row in previous.get("repetitions", [])}
             matches = (
                 previous.get("schema") == "formal_classical_ml_evaluation_v1"
+                and previous.get("reproducibility_policy") == "cross_machine_v1"
                 and previous.get("dataset_id") == dataset_id
                 and previous.get("representation") == representation
                 and previous.get("repetition_ids") == list(repetition_ids)
@@ -156,10 +157,13 @@ def evaluate_classical_readouts(
             raise ValueError("Unsupported ML feature transform: " + str(transform))
 
         seed = int(config["model_seed"]) + 1000 * repetition_id
-        readouts = {
-            "random_forest": _evaluate_rf(features, reference["targets"], reference["split_ids"], config["readouts"]["random_forest"], seed),
-            "rbf_svm": _evaluate_svm(features, reference["targets"], reference["split_ids"], config["readouts"]["rbf_svm"], seed + 100),
-        }
+        from threadpoolctl import threadpool_limits
+
+        with threadpool_limits(limits=1):
+            readouts = {
+                "random_forest": _evaluate_rf(features, reference["targets"], reference["split_ids"], config["readouts"]["random_forest"], seed),
+                "rbf_svm": _evaluate_svm(features, reference["targets"], reference["split_ids"], config["readouts"]["rbf_svm"], seed + 100),
+            }
         row = {
             "dataset_id": dataset_id,
             "representation": representation,
@@ -180,6 +184,7 @@ def evaluate_classical_readouts(
 
     summary = {
         "schema": "formal_classical_ml_evaluation_v1",
+        "reproducibility_policy": "cross_machine_v1",
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "dataset_id": dataset_id,
         "representation": representation,
@@ -414,7 +419,7 @@ def _evaluate_rf(features: np.ndarray, targets: np.ndarray, split_ids: np.ndarra
             max_features=max_features,
             min_samples_leaf=int(leaf),
             max_depth=depth,
-            n_jobs=-1,
+            n_jobs=1,
             random_state=int(seed) + index,
         )
         model.fit(features[train], targets[train])

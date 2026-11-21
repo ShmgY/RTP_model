@@ -254,13 +254,17 @@ class LIFBPTTClassifier(nn.Module):
         self.register_buffer("cd_threshold", torch.full((spec.n_cd,), spec.threshold, dtype=torch.float32))
         self.register_buffer("output_threshold", torch.full((spec.n_outputs,), spec.threshold, dtype=torch.float32))
 
-    def forward(self, input_spikes: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self, input_spikes: torch.Tensor, dropout_mask: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         """Run a native-resolution BPTT forward pass.
 
         ``input_spikes`` is ``[batch, n_subnets * n_channels, time_step]``.
         The output is classifier spike counts.
         """
-        output_counts, _, _ = self._forward_counts(input_spikes, collect_hidden=False)
+        output_counts, _, _ = self._forward_counts(
+            input_spikes, collect_hidden=False, dropout_mask=dropout_mask,
+        )
         return output_counts
 
     def forward_with_hidden_counts(self, input_spikes: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -279,6 +283,7 @@ class LIFBPTTClassifier(nn.Module):
 
     def _forward_counts(
         self, input_spikes: torch.Tensor, *, collect_hidden: bool,
+        dropout_mask: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
         if input_spikes.ndim != 3 or input_spikes.shape[1] != self.spec.n_inputs:
             raise ValueError("input_spikes must have shape [batch, n_inputs, time_step]")
@@ -292,7 +297,7 @@ class LIFBPTTClassifier(nn.Module):
         output_counts = spikes.new_zeros((batch_size, self.spec.n_outputs))
         rda_counts = spikes.new_zeros((batch_size, self.spec.n_rda)) if collect_hidden else None
         cd_counts = spikes.new_zeros((batch_size, self.spec.n_cd)) if collect_hidden else None
-        cd_output_mask = self._cd_output_dropout_mask(spikes)
+        cd_output_mask = self._cd_output_dropout_mask(spikes, dropout_mask)
 
         for time_index in range(self.spec.time_steps):
             rda_v, rda_spikes = self._lif_step(rda_v, self.input_to_rda(spikes[:, :, time_index]), self.rda_threshold, self.raw_decay_rda)
@@ -319,12 +324,15 @@ class LIFBPTTClassifier(nn.Module):
         )
         return (candidate * (1.0 - output)).clamp_min(0.0), output
 
-    def _cd_output_dropout_mask(self, spikes: torch.Tensor) -> torch.Tensor | None:
+    def _cd_output_dropout_mask(
+        self, spikes: torch.Tensor, dropout_mask: torch.Tensor | None,
+    ) -> torch.Tensor | None:
         if not self.training or self.hidden_to_output_dropout == 0.0:
             return None
-        keep_probability = 1.0 - self.hidden_to_output_dropout
-        mask = spikes.new_empty((spikes.shape[0], self.spec.n_cd))
-        return mask.bernoulli_(keep_probability).div_(keep_probability)
+        expected_shape = (spikes.shape[0], self.spec.n_cd)
+        if dropout_mask is None or tuple(dropout_mask.shape) != expected_shape:
+            raise ValueError("Training with dropout requires a precomputed mask matching [batch, n_cd]")
+        return dropout_mask.to(device=spikes.device, dtype=spikes.dtype)
 
 def build_bptt_architecture_spec(
     dataset_config: Any,
