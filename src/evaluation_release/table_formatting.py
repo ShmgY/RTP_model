@@ -17,6 +17,7 @@ DATASET_COLUMNS = (
 TABLE_ROWS = (
     ("preprocessed_static", "Preprocessed input (static control)"),
     ("random_projection_count", "Random proj. count"),
+    ("random_projection_sparse_count", "Random proj. sparse + LI count"),
     ("rtp_cd_small_count", "RTP-small CD count"),
     ("rtp_cd_small_q50", r"\quad$\hookrightarrow$ binary ($q=0.5$)"),
     ("rtp_cd_large_count", "RTP-large CD count"),
@@ -126,29 +127,28 @@ def _lookup_metric(
 
 TABLE_III_ROWS = (
     ("preprocessed_associative", "Preprocessed$^b$ + Assoc.$^a$", True),
-    ("random_projection_associative", "Random Proj. + Assoc.$^a$", True),
+    ("random_projection_dense_associative", "Random Proj. dense + Assoc.$^a$", True),
+    ("random_projection_sparse_associative", "Random Proj. sparse + LI + Assoc.$^a$", True),
     ("rtp_small_associative", "RTP-small + Assoc.$^a$", True),
     ("rtp_large_associative", "RTP-large + Assoc.$^a$", True),
-    ("cm_snn_bptt", "CM-SNN (BPTT)", False),
-    ("fc_snn_bptt", "FC-SNN (BPTT)", False),
+    ("cm_snn_hidden_raster_associative", "CM-SNN hidden raster + Assoc.$^a$", True),
+    ("fc_snn_hidden_raster_associative", "FC-SNN hidden raster + Assoc.$^a$", True),
 )
 
 
 def render_table_iii(scores: Mapping[str, Mapping[str, Mapping[str, float]]]) -> str:
-    """Render Table III with per-dataset bolding and local-learning markers."""
+    """Render associative-readout results with per-dataset bolding."""
     lines = [
         r"\begin{table}[t]",
         r"\centering",
-        r"\caption{Test accuracy of frontend representations with the associative readout, and SNNs trained end-to-end with BPTT. Bold values indicate the highest accuracy per dataset.}",
-        r"\label{tab:associative-and-bptt}",
+        r"\caption{Test accuracy of seven frontend representations with the Spi-Fly associative readout. Bold values indicate the highest accuracy per dataset.}",
+        r"\label{tab:associative-readout}",
         r"\begin{tabular}{llrrr}",
         r"\toprule",
-        r"Model & Local learning & HC & Gas Drift & Concentration \\",
+        r"Frontend & Learning rule & HC & Gas Drift & Concentration \\",
         r"\midrule",
     ]
-    for row_index, (representation, label, local_learning) in enumerate(TABLE_III_ROWS):
-        if row_index == 4:
-            lines.append(r"\midrule")
+    for representation, label, local_learning in TABLE_III_ROWS:
         cells = [label, r"\checkmark" if local_learning else r"$\times$"]
         for dataset_id, _dataset_label in DATASET_COLUMNS:
             metric = scores.get(dataset_id, {}).get(representation)
@@ -170,7 +170,7 @@ def render_table_iii(scores: Mapping[str, Mapping[str, Mapping[str, float]]]) ->
         r"\bottomrule",
         r"\end{tabular}",
         r"\vspace{1mm}",
-        r"\parbox{0.97\linewidth}{\footnotesize $^a$ Assoc. denotes associative learning from the Spi-Fly model. $^b$ For the preprocessed control, each static feature vector is converted into a Poisson spike sequence using the feature values as firing rates before training the associative readout. $\checkmark$ indicates local associative learning; $\times$ indicates end-to-end BPTT training.}",
+        r"\parbox{0.97\linewidth}{\footnotesize $^a$ Assoc. denotes associative learning from the Spi-Fly model. $^b$ For the preprocessed control, each static feature vector is converted into a Poisson spike sequence using the feature values as firing rates before training the associative readout. All rows use the same local associative learning rule.}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
@@ -204,7 +204,7 @@ def render_table_iv(scores: Mapping[str, Mapping[str, Mapping[str, Mapping[str, 
     lines = [
         r"\begin{table}[t]",
         r"\centering",
-        r"\caption{Relative activity of the frontends across datasets, normalized within each dataset to the FC-SNN. RTP is shown with both implementations (RTP-small and RTP-large), together with the connectivity-matched SNN. The FC-SNN is the 100\% reference. RDA-equivalent and CD-equivalent columns report per-neuron activity relative to the corresponding FC-SNN layer, while Total reports the combined activity across both hidden populations relative to the FC-SNN total.}",
+        r"\caption{Relative activity of the frontends across datasets, normalized within each dataset to the FC-SNN. RTP is shown with both implementations, the dense and sparse random-projection frontends, and the connectivity-matched SNN. The FC-SNN is the 100\% reference. RDA-equivalent and CD-equivalent columns report per-neuron activity relative to the corresponding FC-SNN layer; single-layer random projections have no RDA-equivalent layer. Total reports frontend activity relative to the FC-SNN total.}",
         r"\label{tab:frontend-neuron-activity}",
         r"\begin{tabular}{llrrr}",
         r"\toprule",
@@ -227,7 +227,8 @@ def render_table_iv(scores: Mapping[str, Mapping[str, Mapping[str, Mapping[str, 
             dataset_cell = dataset_label if frontend_index == 0 else ""
             cells = (
                 dataset_cell, frontend_label,
-                _format_activity_percent(rda), _format_activity_percent(cd),
+                ("N/A" if frontend.startswith("random_projection_") else _format_activity_percent(rda)),
+                _format_activity_percent(cd),
                 _format_activity_percent(total),
             )
             lines.append(" & ".join(cells) + r" \\")
@@ -235,7 +236,7 @@ def render_table_iv(scores: Mapping[str, Mapping[str, Mapping[str, Mapping[str, 
         r"\bottomrule",
         r"\end{tabular}",
         r"\vspace{1mm}",
-        r"\parbox{0.97\linewidth}{\footnotesize Activity is measured on the held-out test split and averaged over five repetitions. FC-SNN is the 100\% reference within each dataset. RDA/CD-equivalent activity is the per-neuron firing rate relative to the corresponding FC-SNN layer; total activity is combined RDA+CD activity relative to the FC-SNN total.}",
+        r"\parbox{0.97\linewidth}{\footnotesize Activity is measured on the held-out test split and averaged over five repetitions. FC-SNN is the 100\% reference within each dataset. RDA/CD-equivalent activity is the per-neuron firing rate relative to the corresponding FC-SNN layer; RDA-equivalent activity is not applicable to the single-layer random projections. Total activity is frontend spike activity relative to the FC-SNN total.}",
         r"\end{table}",
     ])
     return "\n".join(lines) + "\n"
@@ -263,7 +264,8 @@ def write_table_iv(
                     continue
                 writer.writerow((
                     dataset_id, frontend,
-                    scores[dataset_id][frontend]["R_RDA_per_neuron_per_s"]["relative_mean_percent"],
+                    ("N/A" if frontend.startswith("random_projection_") else
+                     scores[dataset_id][frontend]["R_RDA_per_neuron_per_s"]["relative_mean_percent"]),
                     scores[dataset_id][frontend]["R_CD_per_neuron_per_s"]["relative_mean_percent"],
                     scores[dataset_id][frontend]["R_soma_per_s"]["relative_mean_percent"],
                 ))
