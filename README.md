@@ -1,153 +1,183 @@
 # Model Release
 
 This repository contains the formal experiment pipeline for the RTP frontends,
-connectivity-matched and fully connected SNNs, random projection, readout
-evaluation, and the Drosophila learning-curve experiment. The repository holds
-the source code, datasets, and canonical experiment configurations. Generated
-archives, checkpoints, metrics, tables, figures, Slurm logs, and run sessions
-belong under `results/` and are not versioned. A clean clone starts with an
-empty results area and can reproduce the runs from the committed inputs.
+connectivity-matched and fully connected SNNs, random projections, associative
+readouts, activity analysis, Drosophila learning curves, RTP subnet-count
+variation, and concentration transfer. Source code, datasets, and experiment
+configurations are tracked here. Generated archives, checkpoints, metrics,
+tables, figures, Slurm logs, and run sessions are stored under `results/` and
+are not versioned.
 
-## Experiment pipeline
+## Experiment map
 
-| Notebook | Experiment | Depends on | Compute |
+| Notebook | Experiment | Dependencies | Compute |
 | --- | --- | --- | --- |
-| `01_rtp_frontends.ipynb` | Prepare the three sensor datasets and run RTP-small and RTP-large frontends for five repetitions. | None | CPU |
-| `02_bptt_snn.ipynb` | Build the formal Poisson input caches, train CM-SNN and FC-SNN, export hidden counts, and write Table III test metrics. | None; uses the same prepared sensor sources and RTP configuration | **CUDA GPU required** |
-| `03_random_projection.ipynb` | Export random-projection features from the formal BPTT input caches. | The caches and configuration created by 02 | CPU |
-| `04_readout_and_activity_evaluation.ipynb` | Run classical readouts, associative readouts, and activity analysis (Tables II–IV). | Completed outputs from 01–03 | CPU |
-| `05_dm_figure6_table5.ipynb` | Run the Drosophila learning-curve experiment and produce Figure 6 and Table 5. | None; independent of 01–04 | CPU |
+| `01_rtp_frontends.ipynb` | Prepare the three static sensor datasets and run RTP-small and RTP-large for five repetitions. RTP simulates each sample for 1 s; downstream features use the 500–1000 ms window. | None | CPU |
+| `02_bptt_snn.ipynb` | Train CM-SNN and FC-SNN on the same static datasets and partitions; report end-to-end test accuracy and export hidden-layer counts. | None | **CUDA GPU required** |
+| `03_random_projection.ipynb` | Generate dense random-projection counts and sparse-projection counts with lateral inhibition. | Reuses the formal Poisson input caches from 02 | CPU |
+| `04_readout_and_activity_evaluation.ipynb` | Run count and q=0.5 binary RF/RBF-SVM readouts, relative firing-activity analysis, and associative learning for seven frontends. | Completed outputs from 01–03 | CPU |
+| `05_dm_figure6_table5.ipynb` | Run the independent 18-class Drosophila Dynamic-Mixture learning experiment (Figure 6 and Table 5). | Independent of 01–04 | CPU |
+| `06_rtp_subnet_count_figure7.ipynb` | Compare RTP with N = 1, 3, 5, and 8 timing subnetworks and evaluate perturbation performance (Figure 7). | Independent of 01–05 | CPU |
+| `07_concentration_transfer.ipynb` | Evaluate gas-class recognition across three concentration ranges using RTP-small, dense random projection, sparse random projection with lateral inhibition, and a paired linear-RDA RTP ablation. | Independent concentration-transfer protocol | CPU |
 
-Run 01–03 before 04. Notebook 05 can run independently. Each notebook resolves
-the result folder from its formal configuration and input fingerprints, then
-loads or resumes compatible work. No run tag is needed. Start Jupyter with the
-repository root as its working directory.
+For the static-dataset pipeline, run 01–03 before 04. Notebook 02 uses the same
+prepared sources and data partitions as 01; its BPTT input is the corresponding
+500–1000 ms slice of the 1 s Poisson sequence. Notebook 03 reuses those formal
+Poisson input caches. Notebook 04 consumes the saved outputs and contains three
+blocks:
 
-## Canonical configurations
+1. Conventional RF/RBF-SVM evaluation on count features and q=0.5 binary
+   features, with thresholds fit from positive training counts only.
+2. Relative firing-activity analysis for the RTP, random-projection, and SNN
+   frontends.
+3. Spi-Fly associative evaluation for preprocessed input, dense and sparse
+   random projection, RTP-small, RTP-large, CM-SNN hidden raster, and FC-SNN
+   hidden raster. Weight updates use integrated spike counts; validation and
+   test inference use time-resolved 0.1 ms rasters.
 
-All configurations used by notebooks 01–05 are tracked under `config/`:
+Notebooks 05, 06, and 07 are separate experiments and do not require the
+completed outputs from 01–04. Notebook 05 simulates the full DM trace at 0.1 ms
+and archives CD events on a 5 ms grid. Notebook 06 uses the formal five
+repetitions for each of four subnet counts. Notebook 07 trains on one of three
+equal-width concentration ranges — [10, 50], (50, 90], or (90, 130] — and
+reports held-out in-range accuracy and pooled out-of-range inference accuracy
+for RF and RBF-SVM. Its three main frontends are RTP-small CD counts, dense
+random projection, and sparse random projection with lateral inhibition; the
+linear-RDA RTP condition is a paired recovery-law ablation.
+
+The first six notebooks resolve result folders from configurations and input
+fingerprints and reuse compatible saved artifacts. Notebook 07 has a separate
+result directory and explicit load, extension, and full-run modes. Start Jupyter
+with the repository root as its working directory.
+
+## Configurations
+
+Formal configurations live under `config/`:
 
 | Configuration | Used by | Contents |
 | --- | --- | --- |
-| `dataset_registry.json` | 01–05 | Dataset IDs, source locations, and dataset metadata. |
-| `rtp_frontend_configs.json` | 01–04 | Official 1 s RTP parameters, small/large delay grids, and the 500–1000 ms readout window. |
-| `formal_poisson_seed_library.json` | 01–04 | Deterministic Poisson input seeds and stream rules. |
+| `dataset_registry.json` | 01–06 | Static dataset IDs, source locations, and metadata. |
+| `rtp_frontend_configs.json` | 01–04, 06–07 | Formal RTP parameters, delay grids, and readout windows. |
+| `formal_poisson_seed_library.json` | 01–04, 06–07 | Deterministic Poisson input seeds and stream rules. |
 | `bptt_experiment_configs.json` | 02–04 | BPTT architecture, simulation, training, and input-window settings. |
-| `bptt_preselected_hyperparameters.json` | 02–04 | Frozen per-repetition BPTT hyperparameters used by the formal runs. |
-| `random_control_configs.json` | 03–04 | Random-projection and associative-readout settings. |
-| `classical_ml_configs.json` | 04 | Classical model grids and feature representations. |
-| `dm_figure6_configs.json` | 05 | Drosophila encoder, RTP, associative, Spi-Fly, and BPTT settings. |
-| `formal_experiment_seed_library.json` | 03–05 | Formal experiment and generated-data seed definitions. |
+| `bptt_preselected_hyperparameters.json` | 02–04 | Frozen per-repetition BPTT hyperparameters. |
+| `random_control_configs.json` | 03–04, 07 | Random-projection and associative-readout settings. |
+| `classical_ml_configs.json` | 04, 07 | RF and RBF-SVM model grids and evaluation settings. |
+| `dm_figure6_configs.json` | 05, 07 | DM experiment and the Spi-Fly random-sparse frontend settings used by 07. |
+| `figure7_configs.json` | 06 | Calibrated subnet-count conditions and per-N gains. |
+| `concentration_transfer_random_sparse.json` | 07 | Sparse-projection settings for concentration transfer. |
+| `formal_experiment_seed_library.json` | 03–05, 07 | Formal experiment and generated-data seeds. |
 
-`config/figure7_configs.json` supports notebook 06. Tuning sweeps, debugging
-configurations, old configurations, and smoke-run artifacts are local-only;
-they are excluded from the repository. The formal RTP configuration is
-described in [`config/rtp_frontend_configs.md`](config/rtp_frontend_configs.md).
-The cross-machine reproducibility policy and the processor-sensitive numeric
-paths for notebooks 01–05 are documented in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
+Tuning and debugging configurations are kept separate from the formal
+configurations. The RTP parameter reference is in
+[`config/rtp_frontend_configs.md`](config/rtp_frontend_configs.md). The
+cross-machine reproducibility policy and processor-sensitive numeric paths are
+in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
 
 ## Installation
 
 Use Python 3.10 or newer. Install a PyTorch build compatible with the target
 machine first. On a cluster, load the appropriate CUDA-enabled PyTorch module
 before installing the project for GPU training. Then install the project and
-its notebook/ML dependencies:
+its ML and notebook dependencies:
 
 ```bash
 python -m pip install -e '.[ml,notebook]'
 ```
 
-The notebooks and runners should be launched from this repository directory.
-The source is also available through the editable install, so `PYTHONPATH=src`
-is not normally needed.
+## Run with Jupyter
 
-## Run with Jupyter notebooks
+Open the notebooks from the repository root. For the static-dataset experiments,
+run:
 
-Open the notebook files from the repository root and run them in this order:
+1. `01_rtp_frontends.ipynb` — CPU RTP frontend archives.
+2. `02_bptt_snn.ipynb` — CUDA-enabled kernel; BPTT training and hidden counts.
+3. `03_random_projection.ipynb` — CPU dense and sparse projection features.
+4. `04_readout_and_activity_evaluation.ipynb` — CPU downstream evaluation after 01–03.
 
-1. `01_rtp_frontends.ipynb` — CPU; creates or resumes RTP frontend archives.
-2. `02_bptt_snn.ipynb` — **select a CUDA-enabled kernel**; trains both SNNs.
-3. `03_random_projection.ipynb` — CPU; uses the prepared BPTT caches.
-4. `04_readout_and_activity_evaluation.ipynb` — CPU; run after 01–03 complete.
-5. `05_dm_figure6_table5.ipynb` — CPU; independent of 01–04.
+Then run any independent experiment as needed:
 
-The notebook cells resolve formal configs from `config/` and write run data
-under `results/full_model_release/`. Re-running a cell or reopening a notebook
-reuses completed artifacts when the recorded configuration and inputs match.
+- `05_dm_figure6_table5.ipynb` — DM learning curves.
+- `06_rtp_subnet_count_figure7.ipynb` — subnet-count/perturbation study.
+- `07_concentration_transfer.ipynb` — concentration transfer and RDA ablation.
+
+The notebooks load formal settings from `config/` and save generated results
+under `results/`. Compatible completed results are reused when the recorded
+configuration and inputs match. Notebook 07 defaults to loading its saved run;
+set `CONCENTRATION_TRANSFER_MODE=full` before starting the kernel to run a new
+complete experiment.
 
 ## Run from the terminal
 
-The terminal runner uses the same formal configurations and result layout as
-the notebooks. It creates a session that pins the result folders and config
-hashes for a group of jobs. Run this once from the repository root and keep the
-printed session path for all jobs in that run:
+The terminal entry points use the same experiment code and result layout as the
+notebooks. For stages 01–06, initialize a session once from the repository root
+and reuse its path for all commands:
 
 ```bash
 SESSION=$(python runners/run_release_task.py init)
 printf 'Session: %s\n' "$SESSION"
 ```
 
-`init` prepares the 15 shared sensor-dataset sources and resolves folders for
-RTP, BPTT, random projection, and the Drosophila experiment. If a formal config
-changes, create a new session before launching jobs. The runner rejects a
-session whose config files no longer match their recorded hashes.
-
-### Run individual tasks directly
-
-These commands run one task in the current shell. Indices are zero-based. Use
-`list` to see the mapping from task index to dataset, repetition, variant, or
-architecture:
+List and run individual tasks (indices are zero-based):
 
 ```bash
-python runners/run_release_task.py list --stage rtp         # 30 tasks: 3 datasets × 5 repeats × 2 variants
-python runners/run_release_task.py list --stage bptt        # 30 tasks: 3 datasets × 5 repeats × 2 architectures
-python runners/run_release_task.py list --stage projection  # 15 tasks: 3 datasets × 5 repeats
+python runners/run_release_task.py list --stage rtp         # 30: 3 datasets × 5 repeats × 2 variants
+python runners/run_release_task.py list --stage bptt        # 30: 3 datasets × 5 repeats × 2 architectures
+python runners/run_release_task.py list --stage projection  # 15: 3 datasets × 5 repeats
+python runners/run_release_task.py list --stage figure7     # 60: 3 datasets × 5 repeats × 4 subnet counts
 
 python runners/run_release_task.py task --session "$SESSION" --stage rtp --index 0
 python runners/run_release_task.py task --session "$SESSION" --stage bptt --index 0
 python runners/run_release_task.py task --session "$SESSION" --stage projection --index 0
+python runners/run_release_task.py task --session "$SESSION" --stage figure7 --index 0
 ```
 
-Run every task for a stage, then finalize that stage so its reference manifest
-and completion marker are written:
+BPTT requires a CUDA-enabled PyTorch environment and a visible GPU. RTP,
+projection, and Figure 7 tasks run on CPU. After the RTP, BPTT, and projection
+tasks complete, finalize their manifests, then run the same three-block
+evaluation used by Notebook 04:
 
 ```bash
-for i in $(seq 0 29); do python runners/run_release_task.py task --session "$SESSION" --stage rtp --index "$i"; done
 python runners/run_release_task.py finalize --session "$SESSION" --stage rtp
-
-for i in $(seq 0 29); do python runners/run_release_task.py task --session "$SESSION" --stage bptt --index "$i"; done
 python runners/run_release_task.py finalize --session "$SESSION" --stage bptt
-
-for i in $(seq 0 14); do python runners/run_release_task.py task --session "$SESSION" --stage projection --index "$i"; done
 python runners/run_release_task.py finalize --session "$SESSION" --stage projection
-```
-
-The BPTT commands need a CUDA-enabled PyTorch environment and a visible GPU.
-RTP and random projection run on CPU. Projection tasks create or reuse their
-own input cache, so they can run independently of the BPTT array. Once RTP,
-BPTT, and projection are finalized, run the CPU evaluation:
-
-```bash
 python runners/run_release_evaluation.py --session "$SESSION"
 ```
 
-Run the independent Drosophila workflow on CPU with:
+Run the independent Notebook 05 or 06 experiment as a complete terminal job:
 
 ```bash
 python runners/run_release_task.py whole --session "$SESSION" --stage dm
+python runners/run_release_task.py whole --session "$SESSION" --stage figure7
 ```
 
-This runs the analog-to-spiking encoder and RTP frontends at 0.1 ms, archives
-CD events on a 5 ms grid, and evaluates RTP-small, RTP-large, Spi-Fly, and
-BPTT on the same 1,000-step, 5 s presentation. It writes Figure 6 and Table 5
-under the session's Drosophila result folder.
+Notebook 07 is also runnable without Jupyter. The runner executes its notebook
+code cells in order in one Python process, so it uses the same configuration,
+artifact validation, parallel CPU workers, and result-writing code:
 
-### Submit tasks as Slurm arrays
+```bash
+# Verify and report the saved formal run (default)
+python runners/run_concentration_transfer.py
 
-The array task index is passed through `SLURM_ARRAY_TASK_ID`. The examples use
-`sbatch --wrap`, so they do not depend on an additional Slurm script. Adjust
-array concurrency, partition, memory, time, and GPU request syntax to the
-cluster. Load the site's CUDA-enabled PyTorch module before submitting BPTT.
+# Launch a fresh complete experiment, including the paired linear-RDA ablation
+CONCENTRATION_TRANSFER_MODE=full RTP_LINEAR_RDA_ABLATION_MODE=run \
+  python runners/run_concentration_transfer.py
+
+# Reuse the already-saved linear-RDA ablation
+CONCENTRATION_TRANSFER_MODE=full RTP_LINEAR_RDA_ABLATION_MODE=load \
+  python runners/run_concentration_transfer.py
+```
+
+Notebook 07's default `load` mode expects the saved run and exports to exist.
+Use `CONCENTRATION_TRANSFER_MODE=extend_random_sparse` to extend the configured
+saved run, or `CONCENTRATION_TRANSFER_MODE=full` to create a fresh run folder.
+The optional linear-RDA ablation is independently controlled by
+`RTP_LINEAR_RDA_ABLATION_MODE=run`.
+
+## Slurm
+
+The task runner supports Slurm arrays for the independent RTP, BPTT, projection,
+and Figure 7 conditions. For example, after initializing `SESSION` above:
 
 ```bash
 mkdir -p results/slurm_logs
@@ -169,48 +199,35 @@ PROJECTION_JOB=$(sbatch --parsable --job-name=release-projection --array=0-14%8 
   --output=results/slurm_logs/%x-%A_%a.out \
   --export=ALL,MODEL_RELEASE_SESSION="$SESSION" \
   --wrap='python runners/run_release_task.py task --session "$MODEL_RELEASE_SESSION" --stage projection --index "$SLURM_ARRAY_TASK_ID"')
+
+FIGURE7_JOB=$(sbatch --parsable --job-name=release-figure7 --array=0-59%8 \
+  --cpus-per-task=2 --mem=8G --time=08:00:00 \
+  --output=results/slurm_logs/%x-%A_%a.out \
+  --export=ALL,MODEL_RELEASE_SESSION="$SESSION" \
+  --wrap='python runners/run_release_task.py task --session "$MODEL_RELEASE_SESSION" --stage figure7 --index "$SLURM_ARRAY_TASK_ID"')
 ```
 
-Finalize each array after it succeeds. The evaluation job waits for all three
-finalize jobs, so it sees complete manifests and artifacts:
+Each array item is one independent dataset/repetition/variant, architecture,
+projection, or subnet-count condition. Tasks can be resubmitted with the same
+session; compatible artifacts are reused. The BPTT array requests one GPU per
+task. After the RTP, BPTT, and projection arrays finish, run the three
+`finalize` commands above, then run `run_release_evaluation.py` on CPU. Notebook
+05 can run as a CPU job with `whole --stage dm`. Notebook 07 can run as one CPU
+job using the following command; its feature and classifier stages already
+use CPU worker pools:
 
 ```bash
-RTP_DONE=$(sbatch --parsable --dependency=afterok:"$RTP_JOB" \
-  --output=results/slurm_logs/%x-%j.out \
-  --wrap="python runners/run_release_task.py finalize --session '$SESSION' --stage rtp")
-BPTT_DONE=$(sbatch --parsable --dependency=afterok:"$BPTT_JOB" \
-  --output=results/slurm_logs/%x-%j.out \
-  --wrap="python runners/run_release_task.py finalize --session '$SESSION' --stage bptt")
-PROJECTION_DONE=$(sbatch --parsable --dependency=afterok:"$PROJECTION_JOB" \
-  --output=results/slurm_logs/%x-%j.out \
-  --wrap="python runners/run_release_task.py finalize --session '$SESSION' --stage projection")
-
-sbatch --dependency=afterok:"$RTP_DONE":"$BPTT_DONE":"$PROJECTION_DONE" \
-  --cpus-per-task=4 --mem=16G --time=08:00:00 \
-  --output=results/slurm_logs/%x-%j.out \
-  --wrap="python runners/run_release_evaluation.py --session '$SESSION'"
+CONCENTRATION_TRANSFER_MODE=full RTP_LINEAR_RDA_ABLATION_MODE=run \
+  python runners/run_concentration_transfer.py
 ```
 
-Submit the independent Drosophila experiment as a CPU job in the same session:
-
-```bash
-sbatch --cpus-per-task=4 --mem=32G --time=08:00:00 \
-  --output=results/slurm_logs/%x-%j.out \
-  --wrap="python runners/run_release_task.py whole --session '$SESSION' --stage dm"
-```
-
-The `rtp` array item is one dataset/repetition/variant. The `bptt` item is one
-dataset/repetition/architecture and requests one GPU. The `projection` item
-is one dataset/repetition. Tasks can be resubmitted with the same session:
-matching completed chunks, checkpoints, caches, and feature archives are
-reused. Changed configs require a new session and resolve to new result
-folders, preserving previous runs locally.
+Slurm resource settings should be adjusted to the local cluster policy.
 
 ## Data and source files
 
-Raw data paths and dataset IDs are declared in
-[`config/dataset_registry.json`](config/dataset_registry.json). Sensor sources
-are prepared into `results/prepared_sources/`; they are not part of the Git
-checkout. The included Drosophila traces and split are documented in
+Raw sensor data paths and dataset IDs are declared in
+[`config/dataset_registry.json`](config/dataset_registry.json). Static sensor
+sources are prepared under `results/prepared_sources/`. The included
+Drosophila traces and split are documented in
 [`dataset/drosophila_melanogaster_olfactory/README.md`](dataset/drosophila_melanogaster_olfactory/README.md).
 Dataset provenance and attribution are in [`DATA_SOURCES.md`](DATA_SOURCES.md).
