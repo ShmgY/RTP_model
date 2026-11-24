@@ -1,0 +1,28 @@
+{
+  "schema": "concentration_transfer_random_sparse_v1",
+  "source_config": "config/dm_figure6_configs.json:spifly_random_sparse_associative",
+  "description": "Use the Notebook 5 Spi-Fly random-sparse hidden frontend as a feature extractor for the paired concentration-transfer experiment.",
+  "dt_ms": 0.1,
+  "reference_dt_ms": 5.0,
+  "hidden_dim": "match_rtp_small_cd_feature_width_and_random_projection_output_width",
+  "input_connection_probability": 0.2,
+  "input_weight_min": 0.0,
+  "input_weight_max": 0.2,
+  "reference_decay_neu": 0.99,
+  "reference_noise_level": 0.01,
+  "decay_conversion": "reference_decay_neu ** (dt_ms / reference_dt_ms)",
+  "noise_conversion": "reference_noise_level * sqrt((1 - decay_0p1ms**2) / (1 - reference_decay_neu**2))",
+  "hidden_inhibition_factor": 50.0,
+  "input_amplitude": 5200.0,
+  "input_threshold": 1.0,
+  "hidden_threshold": 1.0,
+  "output_threshold": 1.0,
+  "base_seed": 730241,
+  "seed_schedule": "base_seed + repetition_id; same network/noise seed across concentration ranges within each repetition",
+  "readout_window_ms": [
+    500.0,
+    1000.0
+  ],
+  "batch_size": 16,
+  "device": "cpu"
+}

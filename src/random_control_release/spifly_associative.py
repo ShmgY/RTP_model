@@ -187,13 +187,31 @@ class SpiFlyAssociativeSNN(nn.Module):
         self.associative_weight = nn.Parameter(torch.zeros(self.n_outputs, self.hidden_dim), requires_grad=False)
 
     @torch.no_grad()
-    def forward_encoded_spikes(self, input_spikes: torch.Tensor) -> torch.Tensor:
-        """Run the random-sparse layers on [batch, input, time] binary spikes."""
+    def forward_encoded_spikes(
+        self,
+        input_spikes: torch.Tensor,
+        *,
+        count_window_steps: tuple[int, int] | None = None,
+    ) -> torch.Tensor:
+        """Run the random-sparse layers on binary spikes and return hidden counts.
+
+        The hidden state evolves over the full sequence. When ``count_window_steps``
+        is given, only spikes in that half-open interval contribute to the returned
+        features.
+        """
         if input_spikes.ndim != 3 or input_spikes.shape[1] != self.n_inputs or input_spikes.shape[2] < 1:
             raise ValueError("input_spikes must have shape [batch, n_inputs, time_steps]")
         if not torch.isfinite(input_spikes).all() or torch.any((input_spikes != 0) & (input_spikes != 1)):
             raise ValueError("input_spikes must contain only finite binary values")
         batch_size, _, time_steps = input_spikes.shape
+        if count_window_steps is None:
+            count_start, count_stop = 0, int(time_steps)
+        else:
+            if len(count_window_steps) != 2:
+                raise ValueError("count_window_steps must contain [start, stop]")
+            count_start, count_stop = (int(value) for value in count_window_steps)
+            if not 0 <= count_start < count_stop <= int(time_steps):
+                raise ValueError("count_window_steps must be within the input raster")
         hidden_membrane = input_spikes.new_zeros((batch_size, self.hidden_dim), dtype=torch.float32)
         hidden_spikes = None
         hidden_counts = input_spikes.new_zeros((batch_size, self.hidden_dim), dtype=torch.float32)
@@ -207,7 +225,8 @@ class SpiFlyAssociativeSNN(nn.Module):
             hidden_membrane, hidden_spikes = self._lif_step(
                 hidden_current, hidden_membrane, self.hidden_threshold
             )
-            hidden_counts += hidden_spikes
+            if count_start <= time_index < count_stop:
+                hidden_counts += hidden_spikes
         return hidden_counts
 
     def forward(
