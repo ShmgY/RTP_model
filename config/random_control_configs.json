@@ -8,6 +8,18 @@
     "threshold": 1.0,
     "shared_across_repetitions": true
   },
+  "random_projection_sparse": {
+    "rtp_variant": "small",
+    "base_seed": 730241,
+    "seed_schedule": "base_seed + repetition_id; aligned with Notebook 7 random-sparse concentration-transfer seeds",
+    "weight_initialization": "xavier_uniform",
+    "input_connection_probability": 0.2,
+    "connection_sampling": "one_plus_binomial_without_replacement_v1",
+    "hidden_inhibition_factor": 5.0,
+    "decay": 0.99,
+    "threshold": 1.0,
+    "shared_across_repetitions": false
+  },
   "spifly_associative": {
     "dataset_id": "drosophila_melanogaster_olfactory",
     "hidden_dim": 1000,

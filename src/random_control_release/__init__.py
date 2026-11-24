@@ -6,6 +6,7 @@ from .random_projection import (
     RandomProjectionLIFExpansion,
     build_random_projection_model,
     export_random_projection_counts,
+    export_random_projection_raster_events,
     save_random_projection_matrix,
 )
 from .associative_learning import (
@@ -33,6 +34,7 @@ __all__ = [
     "fit_select_associative_readout",
     "build_spifly_associative_model",
     "export_random_projection_counts",
+    "export_random_projection_raster_events",
     "encode_drosophila_analog_traces",
     "load_associative_features",
     "load_drosophila_olfactory_dataset",
