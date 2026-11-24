@@ -33,7 +33,9 @@ blocks:
 3. Spi-Fly associative evaluation for preprocessed input, dense and sparse
    random projection, RTP-small, RTP-large, CM-SNN hidden raster, and FC-SNN
    hidden raster. Weight updates use integrated spike counts; validation and
-   test inference use time-resolved 0.1 ms rasters.
+   test inference use time-resolved 0.1 ms rasters. Existing compatible raster
+   archives are reused; a clean run replays missing sparse-projection and SNN
+   rasters from the saved Notebook 02/03 inputs, counts, matrices, and checkpoints.
 
 Notebooks 05, 06, and 07 are separate experiments and do not require the
 completed outputs from 01–04. Notebook 05 simulates the full DM trace at 0.1 ms
@@ -63,6 +65,8 @@ Formal configurations live under `config/`:
 | `bptt_preselected_hyperparameters.json` | 02–04 | Frozen per-repetition BPTT hyperparameters. |
 | `random_control_configs.json` | 03–04, 07 | Random-projection and associative-readout settings. |
 | `classical_ml_configs.json` | 04, 07 | RF and RBF-SVM model grids and evaluation settings. |
+| `classical_ml_q50_controls.json` | 04 | Count-to-binary q=0.5 control representations and evaluation settings. |
+| `classical_ml_sparse_projection.json` | 04 | Sparse random-projection count readout settings. |
 | `dm_figure6_configs.json` | 05, 07 | DM experiment and the Spi-Fly random-sparse frontend settings used by 07. |
 | `figure7_configs.json` | 06 | Calibrated subnet-count conditions and per-N gains. |
 | `concentration_transfer_random_sparse.json` | 07 | Sparse-projection settings for concentration transfer. |
@@ -79,10 +83,10 @@ in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
 Use Python 3.10 or newer. Install a PyTorch build compatible with the target
 machine first. On a cluster, load the appropriate CUDA-enabled PyTorch module
 before installing the project for GPU training. Then install the project and
-its ML and notebook dependencies:
+its ML, notebook, and simulation dependencies:
 
 ```bash
-python -m pip install -e '.[ml,notebook]'
+python -m pip install -e '.[ml,notebook,simulation]'
 ```
 
 ## Run with Jupyter
@@ -123,24 +127,28 @@ List and run individual tasks (indices are zero-based):
 ```bash
 python runners/run_release_task.py list --stage rtp         # 30: 3 datasets × 5 repeats × 2 variants
 python runners/run_release_task.py list --stage bptt        # 30: 3 datasets × 5 repeats × 2 architectures
-python runners/run_release_task.py list --stage projection  # 15: 3 datasets × 5 repeats
+python runners/run_release_task.py list --stage projection  # 15: 3 datasets × 5 repeats (dense)
+python runners/run_release_task.py list --stage sparse_projection  # 15: sparse + lateral inhibition
 python runners/run_release_task.py list --stage figure7     # 60: 3 datasets × 5 repeats × 4 subnet counts
 
 python runners/run_release_task.py task --session "$SESSION" --stage rtp --index 0
 python runners/run_release_task.py task --session "$SESSION" --stage bptt --index 0
 python runners/run_release_task.py task --session "$SESSION" --stage projection --index 0
+python runners/run_release_task.py task --session "$SESSION" --stage sparse_projection --index 0
 python runners/run_release_task.py task --session "$SESSION" --stage figure7 --index 0
 ```
 
-BPTT requires a CUDA-enabled PyTorch environment and a visible GPU. RTP,
-projection, and Figure 7 tasks run on CPU. After the RTP, BPTT, and projection
-tasks complete, finalize their manifests, then run the same three-block
+BPTT requires a CUDA-enabled PyTorch environment and a visible GPU. RTP, both
+projection stages, and Figure 7 tasks run on CPU. After the RTP, BPTT, dense
+projection, and sparse-projection tasks complete, finalize their manifests, then
+run the same three-block
 evaluation used by Notebook 04:
 
 ```bash
 python runners/run_release_task.py finalize --session "$SESSION" --stage rtp
 python runners/run_release_task.py finalize --session "$SESSION" --stage bptt
 python runners/run_release_task.py finalize --session "$SESSION" --stage projection
+python runners/run_release_task.py finalize --session "$SESSION" --stage sparse_projection
 python runners/run_release_evaluation.py --session "$SESSION"
 ```
 
@@ -176,8 +184,8 @@ The optional linear-RDA ablation is independently controlled by
 
 ## Slurm
 
-The task runner supports Slurm arrays for the independent RTP, BPTT, projection,
-and Figure 7 conditions. For example, after initializing `SESSION` above:
+The task runner supports Slurm arrays for the independent RTP, BPTT, dense and
+sparse-projection, and Figure 7 conditions. For example, after initializing `SESSION` above:
 
 ```bash
 mkdir -p results/slurm_logs
@@ -200,6 +208,12 @@ PROJECTION_JOB=$(sbatch --parsable --job-name=release-projection --array=0-14%8 
   --export=ALL,MODEL_RELEASE_SESSION="$SESSION" \
   --wrap='python runners/run_release_task.py task --session "$MODEL_RELEASE_SESSION" --stage projection --index "$SLURM_ARRAY_TASK_ID"')
 
+SPARSE_PROJECTION_JOB=$(sbatch --parsable --job-name=release-sparse-projection --array=0-14%8 \
+  --cpus-per-task=2 --mem=8G --time=08:00:00 \
+  --output=results/slurm_logs/%x-%A_%a.out \
+  --export=ALL,MODEL_RELEASE_SESSION="$SESSION" \
+  --wrap='python runners/run_release_task.py task --session "$MODEL_RELEASE_SESSION" --stage sparse_projection --index "$SLURM_ARRAY_TASK_ID"')
+
 FIGURE7_JOB=$(sbatch --parsable --job-name=release-figure7 --array=0-59%8 \
   --cpus-per-task=2 --mem=8G --time=08:00:00 \
   --output=results/slurm_logs/%x-%A_%a.out \
@@ -210,8 +224,8 @@ FIGURE7_JOB=$(sbatch --parsable --job-name=release-figure7 --array=0-59%8 \
 Each array item is one independent dataset/repetition/variant, architecture,
 projection, or subnet-count condition. Tasks can be resubmitted with the same
 session; compatible artifacts are reused. The BPTT array requests one GPU per
-task. After the RTP, BPTT, and projection arrays finish, run the three
-`finalize` commands above, then run `run_release_evaluation.py` on CPU. Notebook
+task. After the RTP, BPTT, dense-projection, and sparse-projection arrays finish, run
+the four `finalize` commands above, then run `run_release_evaluation.py` on CPU. Notebook
 05 can run as a CPU job with `whole --stage dm`. Notebook 07 can run as one CPU
 job using the following command; its feature and classifier stages already
 use CPU worker pools:

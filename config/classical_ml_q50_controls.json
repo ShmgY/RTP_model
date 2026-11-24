@@ -1,0 +1,113 @@
+{
+  "schema": "classical_ml_configs_v1",
+  "model_seed": 20260730,
+  "repetitions": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "readouts": {
+    "random_forest": {
+      "n_estimators": 300,
+      "max_features": [
+        "sqrt",
+        0.5
+      ],
+      "min_samples_leaf": [
+        1,
+        2
+      ],
+      "max_depth": [
+        null,
+        8,
+        16
+      ]
+    },
+    "rbf_svm": {
+      "c_values": [
+        0.1,
+        1.0,
+        3.0,
+        10.0,
+        30.0,
+        100.0
+      ],
+      "gamma_values": [
+        "scale",
+        "auto",
+        0.001,
+        0.01,
+        0.1,
+        1.0
+      ]
+    }
+  },
+  "representations": {
+    "preprocessed_static": {
+      "feature_key": "rates_hz",
+      "transform": "identity"
+    },
+    "random_projection_count": {
+      "feature_key": "expansion_counts",
+      "transform": "identity"
+    },
+    "rtp_cd_small_count": {
+      "feature_key": "cd_counts",
+      "rtp_variant": "small",
+      "transform": "identity"
+    },
+    "rtp_cd_small_q50": {
+      "feature_key": "cd_counts",
+      "rtp_variant": "small",
+      "transform": "train_positive_q50_binary"
+    },
+    "rtp_cd_large_count": {
+      "feature_key": "cd_counts",
+      "rtp_variant": "large",
+      "transform": "identity"
+    },
+    "rtp_cd_large_q50": {
+      "feature_key": "cd_counts",
+      "rtp_variant": "large",
+      "transform": "train_positive_q50_binary"
+    },
+    "cm_snn_hidden_count": {
+      "feature_key": "cd_counts",
+      "transform": "identity"
+    },
+    "fc_snn_hidden_count": {
+      "feature_key": "cd_counts",
+      "transform": "identity"
+    },
+    "preprocessed_static_q50": {
+      "feature_key": "rates_hz",
+      "transform": "train_positive_q50_binary"
+    },
+    "random_projection_count_q50": {
+      "feature_key": "expansion_counts",
+      "transform": "train_positive_q50_binary"
+    },
+    "random_projection_sparse_count_q50": {
+      "feature_key": "expansion_counts",
+      "transform": "train_positive_q50_binary"
+    },
+    "cm_snn_hidden_count_q50": {
+      "feature_key": "cd_counts",
+      "transform": "train_positive_q50_binary"
+    },
+    "fc_snn_hidden_count_q50": {
+      "feature_key": "cd_counts",
+      "transform": "train_positive_q50_binary"
+    }
+  },
+  "selection": {
+    "primary_metric": "validation_accuracy",
+    "tie_breaker": "validation_macro_f1",
+    "test_use": "selected_candidate_only",
+    "svm_standardize_from_train": true,
+    "rtp_q50_scope": "positive_training_counts_within_each_repetition",
+    "rtp_q50_rule": "max(1, ceil(quantile(positive_train_counts, 0.5)))"
+  }
+}

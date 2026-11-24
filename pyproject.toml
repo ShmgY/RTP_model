@@ -14,8 +14,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-ml = ["scikit-learn>=1.2"]
+ml = ["scikit-learn>=1.2", "matplotlib>=3.7"]
 notebook = ["jupyterlab>=4.0", "ipykernel>=6.25"]
+simulation = ["brian2>=2.5"]
 dev = ["build>=1.0"]
 
 [tool.setuptools]

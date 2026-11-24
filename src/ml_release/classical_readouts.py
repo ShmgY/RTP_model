@@ -19,13 +19,19 @@ RESULTS_ROOT = REPO_ROOT / "results"
 DEFAULT_CONFIG = REPO_ROOT / "config" / "classical_ml_configs.json"
 REPRESENTATIONS = (
     "preprocessed_static",
+    "preprocessed_static_q50",
     "random_projection_count",
+    "random_projection_count_q50",
+    "random_projection_sparse_count",
+    "random_projection_sparse_count_q50",
     "rtp_cd_small_count",
     "rtp_cd_small_q50",
     "rtp_cd_large_count",
     "rtp_cd_large_q50",
     "cm_snn_hidden_count",
+    "cm_snn_hidden_count_q50",
     "fc_snn_hidden_count",
+    "fc_snn_hidden_count_q50",
 )
 
 
@@ -139,10 +145,13 @@ def evaluate_classical_readouts(
             observed_variant = observed_variant or _rtp_variant_from_manifest(feature_path)
             if observed_variant is not None and observed_variant != expected_variant:
                 raise ValueError("RTP feature archive variant does not match " + str(expected_variant))
+        base_representation = (
+            representation[:-4] if representation.endswith("_q50") else representation
+        )
         expected_architecture = {
             "cm_snn_hidden_count": "topology_matched",
             "fc_snn_hidden_count": "dense",
-        }.get(representation)
+        }.get(base_representation)
         if expected_architecture is not None:
             observed_architecture = item["metadata"].get("architecture")
             if observed_architecture is not None and observed_architecture != expected_architecture:

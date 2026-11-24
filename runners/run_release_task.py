@@ -43,6 +43,8 @@ def _tasks(stage: str) -> list[tuple]:
                 for repetition in REPETITIONS for architecture in ARCHITECTURES]
     if stage == "projection":
         return [(dataset, repetition) for dataset in DATASETS for repetition in REPETITIONS]
+    if stage == "sparse_projection":
+        return [(dataset, repetition) for dataset in DATASETS for repetition in REPETITIONS]
     if stage == "figure7":
         return [(dataset, repetition, n_subnets) for dataset in DATASETS
                 for repetition in REPETITIONS for n_subnets in SUBNET_COUNTS]
@@ -77,6 +79,18 @@ def _session(path: Path) -> dict:
             else:
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()
             if digest != record["sha256"]:
+                # Older projection-run manifests fingerprinted the complete
+                # random-control file. Later additions to unrelated sections
+                # (e.g. associative-readout or Spi-Fly settings) must not make
+                # an otherwise identical fixed-projection artifact unusable.
+                if stage == "projection" and key == "random_control" and "section" not in record:
+                    try:
+                        saved_projection = record["content"]["random_projection"]
+                        current_projection = json.loads(path.read_text(encoding="utf-8")).get("random_projection")
+                    except (OSError, KeyError, TypeError, json.JSONDecodeError):
+                        saved_projection = current_projection = None
+                    if saved_projection is not None and saved_projection == current_projection:
+                        continue
                 raise ValueError(f"{stage} config changed after init ({key}: {path}); run init again")
     return data
 
@@ -131,6 +145,16 @@ def init() -> Path:
                       "poisson_seed_library": CONFIG / "formal_poisson_seed_library.json"},
         inputs=source_paths,
     )
+    sparse_projection, _ = prepare_notebook_run(
+        EXPERIMENTS, "table_ii_random_projection_sparse",
+        config_files={"bptt": CONFIG / "bptt_experiment_configs.json",
+                      "rtp_frontend": CONFIG / "rtp_frontend_configs.json",
+                      "poisson_seed_library": CONFIG / "formal_poisson_seed_library.json"},
+        config_sections={"random_control": (CONFIG / "random_control_configs.json", "random_projection_sparse")},
+        parameters={"datasets": list(DATASETS), "repetitions": list(REPETITIONS),
+                    "device": "cpu", "batch_size": 32},
+        inputs=source_paths,
+    )
     session = RESULTS / "terminal_sessions" / (
         datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_utc") + "_" + uuid4().hex[:8] + ".json"
     )
@@ -138,6 +162,7 @@ def init() -> Path:
         "schema": "model_release_terminal_session_v1",
         "roots": {key: str(value) for key, value in {
             "rtp": rtp, "bptt": bptt, "projection": projection,
+            "sparse_projection": sparse_projection,
             "dm": dm, "figure7": figure7,
         }.items()},
         "source_root": str(SOURCES),
@@ -297,6 +322,56 @@ def _task_projection(root: Path, bptt_root: Path, dataset: str, repetition: int)
     print(f"Projection complete: {output}", flush=True)
 
 
+def _task_sparse_projection(root: Path, bptt_root: Path, dataset: str, repetition: int) -> None:
+    from bptt_release import load_bptt_experiment_config, prepare_bptt_poisson_input_cache
+    from random_control_release import (build_random_projection_model,
+                                        export_random_projection_counts,
+                                        load_random_control_config,
+                                        save_random_projection_matrix)
+
+    experiment = load_bptt_experiment_config(dataset)
+    cache = bptt_root / "bptt" / "cache" / dataset / f"repeat_{repetition:02d}.npz"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    with cache.with_suffix(".lock").open("a+b") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        prepare_bptt_poisson_input_cache(
+            experiment, repetition_id=repetition,
+            source_path=_source(dataset, repetition), output_path=cache,
+        )
+    config = load_random_control_config("random_projection_sparse", path=CONFIG / "random_control_configs.json")
+    seed = int(config["base_seed"]) + int(repetition)
+    variant = str(config["rtp_variant"])
+    folder = root / "features" / "random_projection_sparse" / dataset
+    output = folder / f"repeat_{repetition:02d}.npz"
+    matrix = folder / f"repeat_{repetition:02d}" / "projection_matrix.npz"
+    matrix.parent.mkdir(parents=True, exist_ok=True)
+    with matrix.with_suffix(".lock").open("a+b") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        save_random_projection_matrix(
+            dataset, matrix, seed=seed, rtp_variant=variant,
+            weight_initialization=config["weight_initialization"],
+            connection_probability=float(config["input_connection_probability"]),
+            connection_sampling=str(config["connection_sampling"]),
+            shared_across_repetitions=False,
+        )
+    model_config = dict(config)
+    model_config["weight_seed"] = seed
+    model = build_random_projection_model(
+        dataset, matrix, model_config, rtp_variant=variant, device="cpu",
+    )
+    export_random_projection_counts(
+        cache, model, output, dataset_id=dataset, repetition_id=repetition,
+        batch_size=32, device="cpu",
+        batch_progress_callback=lambda batch, total, samples, all_samples:
+            print(f"sparse projection {dataset} r{repetition:02d}: batch {batch}/{total} "
+                  f"samples {samples}/{all_samples}", flush=True),
+    )
+    _atomic_json(root / "task_references" / dataset / f"repeat_{repetition:02d}.json",
+                 {"dataset_id": dataset, "repetition_id": repetition,
+                  "path": str(output.resolve()), "matrix": str(matrix.resolve())})
+    print(f"Sparse projection complete: {output}", flush=True)
+
+
 def _task_figure7(root: Path, dataset: str, repetition: int, n_subnets: int) -> None:
     from figure7_release.experiment import (_evaluate_condition, _frontend_archive,
                                             _load_source, load_config)
@@ -338,6 +413,8 @@ def task(session: dict, stage: str, index: int) -> None:
         _task_bptt(roots[stage], *tasks[index], index)
     elif stage == "figure7":
         _task_figure7(roots[stage], *tasks[index])
+    elif stage == "sparse_projection":
+        _task_sparse_projection(roots[stage], roots["bptt"], *tasks[index])
     else:
         _task_projection(roots[stage], roots["bptt"], *tasks[index])
 
@@ -374,6 +451,18 @@ def finalize(session: dict, stage: str) -> None:
                              **_file_record(folder / dataset / f"repeat_{repetition:02d}.npz")})
         _atomic_json(root / "archive_references.json",
                      {"matrices": matrices, "features": features})
+    elif stage == "sparse_projection":
+        features = []
+        matrices = {}
+        for dataset, repetition in _tasks(stage):
+            reference = root / "task_references" / dataset / f"repeat_{repetition:02d}.json"
+            item = json.loads(reference.read_text(encoding="utf-8"))
+            output, matrix = Path(item["path"]), Path(item["matrix"])
+            if not output.is_file() or not matrix.is_file():
+                raise FileNotFoundError(f"Sparse projection task is incomplete: {reference}")
+            features.append({"dataset_id": dataset, "repetition_id": repetition, **_file_record(output)})
+            matrices[f"{dataset}/repeat_{repetition:02d}"] = _file_record(matrix)
+        _atomic_json(root / "archive_references.json", {"matrices": matrices, "features": features})
     elif stage == "bptt":
         for dataset, repetition, architecture in _tasks(stage):
             reference = root / "task_references" / dataset / architecture / f"repeat_{repetition:02d}.json"
@@ -417,12 +506,12 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init", help="Prepare sources and resolve notebook-compatible stage folders")
     listing = sub.add_parser("list", help="Show Slurm array indices and their tasks")
-    listing.add_argument("--stage", required=True, choices=("rtp", "bptt", "projection", "figure7"))
+    listing.add_argument("--stage", required=True, choices=("rtp", "bptt", "projection", "sparse_projection", "figure7"))
     for name in ("task", "finalize", "whole"):
         command = sub.add_parser(name)
         command.add_argument("--session", type=Path, required=True)
         command.add_argument("--stage", required=True,
-                             choices=("rtp", "bptt", "projection", "figure7") if name != "whole"
+                             choices=("rtp", "bptt", "projection", "sparse_projection", "figure7") if name != "whole"
                              else ("dm", "figure7"))
         if name == "task":
             command.add_argument("--index", type=int, required=True)

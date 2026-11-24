@@ -10,13 +10,15 @@ import numpy as np
 ACTIVITY_MODELS = (
     ("rtp_small", "RTP-small"),
     ("rtp_large", "RTP-large"),
+    ("random_projection_dense", "Random projection dense"),
+    ("random_projection_sparse", "Random projection sparse"),
     ("cm_snn_bptt", "CM-SNN"),
     ("fc_snn_bptt", "FC-SNN"),
 )
 ACTIVITY_METRICS = (
     ("R_RDA_per_neuron_per_s", "RDA-equivalent layer", "spikes/neuron/s"),
     ("R_CD_per_neuron_per_s", "CD-equivalent layer", "spikes/neuron/s"),
-    ("R_soma_per_s", "Total RDA+CD activity", "spikes/s"),
+    ("R_soma_per_s", "Total frontend activity", "spikes/s"),
 )
 
 

@@ -7,6 +7,7 @@ interactive routes use the same model selection, metrics and table logic.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 from pathlib import Path
@@ -19,13 +20,23 @@ NOTEBOOK = ROOT / "04_readout_and_activity_evaluation.ipynb"
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session", type=Path, required=True)
+    parser.add_argument(
+        "--associative-only", action="store_true",
+        help="Run only input preparation/resolution and the Table III associative readout cell.",
+    )
     args = parser.parse_args()
     session = _session(args.session)
     os.chdir(ROOT)
     os.environ.setdefault("MPLBACKEND", "Agg")
     cells = json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"]
-    namespace: dict = {"__name__": "__main__", "__file__": str(NOTEBOOK)}
+    namespace: dict = {
+        "__name__": "__main__", "__file__": str(NOTEBOOK),
+        "importlib": importlib,
+    }
+    associative_setup_cells = {1, 3, 5, 7, 16}
     for index, cell in enumerate(cells):
+        if args.associative_only and index not in associative_setup_cells:
+            continue
         if cell["cell_type"] != "code" or not cell["source"]:
             continue
         print(f"04 evaluation: cell {index} starting", flush=True)

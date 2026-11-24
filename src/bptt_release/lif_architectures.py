@@ -281,6 +281,54 @@ class LIFBPTTClassifier(nn.Module):
         assert rda_counts is not None and cd_counts is not None
         return output_counts, {"rda": rda_counts, "cd": cd_counts}
 
+    @torch.inference_mode()
+    def forward_with_cd_events(
+        self, input_spikes: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Return CD counts and their exact sparse time-resolved event raster."""
+        if input_spikes.ndim != 3 or input_spikes.shape[1] != self.spec.n_inputs:
+            raise ValueError("input_spikes must have shape [batch, n_inputs, time_step]")
+        if input_spikes.shape[2] != self.spec.time_steps:
+            raise ValueError("input_spikes time axis does not match the dataset BPTT presentation")
+        spikes = input_spikes.to(dtype=torch.float32)
+        batch_size = int(spikes.shape[0])
+        rda_v = spikes.new_zeros((batch_size, self.spec.n_rda))
+        cd_v = spikes.new_zeros((batch_size, self.spec.n_cd))
+        output_v = spikes.new_zeros((batch_size, self.spec.n_outputs))
+        output_counts = spikes.new_zeros((batch_size, self.spec.n_outputs))
+        cd_counts = spikes.new_zeros((batch_size, self.spec.n_cd))
+        sample_parts, feature_parts, time_parts = [], [], []
+        for time_index in range(self.spec.time_steps):
+            rda_v, rda_spikes = self._lif_step(
+                rda_v, self.input_to_rda(spikes[:, :, time_index]),
+                self.rda_threshold, self.raw_decay_rda,
+            )
+            cd_v, cd_spikes = self._lif_step(
+                cd_v, self.rda_to_cd(rda_spikes), self.cd_threshold, self.raw_decay_cd,
+            )
+            cd_counts += cd_spikes
+            output_v, output_spikes = self._lif_step(
+                output_v, self.cd_to_output(cd_spikes), self.output_threshold,
+                self.raw_decay_output,
+            )
+            output_counts += output_spikes
+            active = cd_spikes.nonzero(as_tuple=False)
+            if active.numel():
+                sample_parts.append(active[:, 0].cpu())
+                feature_parts.append(active[:, 1].cpu())
+                time_parts.append(torch.full((active.shape[0],), time_index, dtype=torch.int64))
+        if sample_parts:
+            samples = torch.cat(sample_parts).numpy().astype(np.int32, copy=False)
+            features = torch.cat(feature_parts).numpy().astype(np.uint32, copy=False)
+            times = torch.cat(time_parts).numpy().astype(np.uint32, copy=False)
+            order = np.lexsort((features, times, samples))
+            samples, features, times = samples[order], features[order], times[order]
+        else:
+            samples = np.empty(0, dtype=np.int32)
+            features = np.empty(0, dtype=np.uint32)
+            times = np.empty(0, dtype=np.uint32)
+        return cd_counts, samples, features, times
+
     def _forward_counts(
         self, input_spikes: torch.Tensor, *, collect_hidden: bool,
         dropout_mask: torch.Tensor | None = None,
