@@ -16,7 +16,7 @@ are not versioned.
 | `02_bptt_snn.ipynb` | Train CM-SNN and FC-SNN on the same static datasets and partitions; report end-to-end test accuracy and export hidden-layer counts. | None | **CUDA GPU required** |
 | `03_random_projection.ipynb` | Generate dense random-projection counts and sparse-projection counts with lateral inhibition. | Reuses the formal Poisson input caches from 02 | CPU |
 | `04_readout_and_activity_evaluation.ipynb` | Run count and q=0.5 binary RF/RBF-SVM readouts, relative firing-activity analysis, and associative learning for seven frontends. | Completed outputs from 01–03 | CPU |
-| `05_dm_figure6_table5.ipynb` | Run the independent 18-class Drosophila Dynamic-Mixture learning experiment (Figure 6 and Table 5). | Independent of 01–04 | CPU |
+| `05_dm_figure6_table5.ipynb` | Run the independent 18-class Drosophila melanogaster olfactory learning experiment (Figure 6 and Table 5). | Independent of 01–04 | CPU |
 | `06_rtp_subnet_count_figure7.ipynb` | Compare RTP with N = 1, 3, 5, and 8 timing subnetworks and evaluate perturbation performance (Figure 7). | Independent of 01–05 | CPU |
 | `07_concentration_transfer.ipynb` | Evaluate gas-class recognition across three concentration ranges using RTP-small, dense random projection, sparse random projection with lateral inhibition, and a paired linear-RDA RTP ablation. | Independent concentration-transfer protocol | CPU |
 

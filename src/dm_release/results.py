@@ -63,7 +63,7 @@ def _render_table(runs: dict[str, list[dict[str, Any]]]) -> tuple[str, str]:
     lines = [
         r"\begin{table}[!htbp]",
         r"\centering",
-        r"\caption{Held-out test accuracy after the first and tenth training epochs on the synthetic Dynamic-Mixture (DM) dataset. Values are median [25th, 75th percentile] across ten random seeds.}",
+        r"\caption{Held-out test accuracy after the first and tenth training epochs on the synthetic Drosophila melanogaster olfactory dataset. Values are median [25th, 75th percentile] across ten random seeds.}",
         r"\label{tab:dm-learning-accuracy}",
         r"\begin{tabular}{lcc}",
         r"\toprule",

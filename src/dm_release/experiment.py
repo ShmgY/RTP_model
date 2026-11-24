@@ -1,4 +1,4 @@
-"""Run the repository-local Dynamic-Mixture Figure 6 / Table 5 pipeline."""
+"""Run the repository-local Drosophila melanogaster olfactory Figure 6 / Table 5 pipeline."""
 
 from __future__ import annotations
 
