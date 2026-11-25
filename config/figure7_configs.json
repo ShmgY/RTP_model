@@ -1,5 +1,5 @@
 {
-  "schema": "rtp_subnet_count_figure7_v2",
+  "schema": "rtp_subnet_count_figure7_v4",
   "datasets": [
     "hc_odor_dataset",
     "uci_gas_drift",
@@ -26,11 +26,11 @@
     "source": "repository-local raw datasets and formal repetition splits",
     "poisson_seed_library": "config/formal_poisson_seed_library.json",
     "same_poisson_streams_across_subnet_conditions": true,
-    "frontend_duration_ms": 1000.0,
-    "chunk_size": 16,
+    "frontend_duration_ms": 1800.0,
+    "chunk_size": 64,
     "readout_window_ms": [
-      500.0,
-      1000.0
+      0.0,
+      1800.0
     ]
   },
   "working_point_rule": "cd_branch_input_pA = formal_n5_cd_branch_input_pA * (5 / N) * dataset_and_N_gain_factor",
@@ -59,7 +59,7 @@
       "working_point": "config52",
       "parameters": {
         "dt_ms": 0.1,
-        "duration_ms": 1000.0,
+        "duration_ms": 1800.0,
         "n_subnets": 5,
         "pair_strides": [
           1,
@@ -75,7 +75,7 @@
         "reset_depth_epsilon": 1e-09,
         "capacitance_fF": 99.956,
         "reset_tau_ms": 3.0,
-        "reset_bias_pA": 0.65,
+        "reset_bias_pA": 0.2,
         "reset_threshold_v": 1.0,
         "rda_to_reset_pA": 0.27,
         "cd_branch_tau_ms": 2.7,
@@ -86,19 +86,19 @@
         "cd_activation_threshold": 0.0,
         "cd_activation_exponent": 1.0,
         "cd_activation_max": 1.0,
-        "cd_overlap_gain_pA": 25.0,
-        "cd_overlap_max_pA": 20.0,
+        "cd_overlap_gain_pA": 50.0,
+        "cd_overlap_max_pA": 80.0,
         "cd_soma_conductance_pA_per_v": 11.0,
-        "cd_threshold_v": 0.75,
+        "cd_threshold_v": 1.0,
         "cd_refractory_ms": 10.0
       },
-      "parameter_provenance": "Selected main-experiment n_subnets=5 working point: config52. Updated to the 1 s formal RTP sample; readout counts use the 500-1000 ms window."
+      "parameter_provenance": "Selected main-experiment n_subnets=5 working point: config52."
     },
     "uci_gas_drift": {
       "working_point": "task045",
       "parameters": {
         "dt_ms": 0.1,
-        "duration_ms": 1000.0,
+        "duration_ms": 1800.0,
         "n_subnets": 5,
         "pair_strides": [
           1,
@@ -119,25 +119,25 @@
         "rda_to_reset_pA": 0.22,
         "cd_branch_tau_ms": 2.7,
         "cd_smooth_tau_ms": 3.375,
-        "cd_branch_input_pA": 21.0,
+        "cd_branch_input_pA": 28.0,
         "cd_branch_conductance_pA_per_v": 25.0,
         "cd_activation_scale_v": 1.0,
         "cd_activation_threshold": 0.05,
         "cd_activation_exponent": 2.0,
         "cd_activation_max": 1.0,
-        "cd_overlap_gain_pA": 90.0,
-        "cd_overlap_max_pA": 60.0,
+        "cd_overlap_gain_pA": 500.0,
+        "cd_overlap_max_pA": 240.0,
         "cd_soma_conductance_pA_per_v": 11.0,
-        "cd_threshold_v": 0.6,
+        "cd_threshold_v": 0.4,
         "cd_refractory_ms": 10.0
       },
-      "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task045. Updated to the 1 s formal RTP sample; readout counts use the 500-1000 ms window."
+      "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task045."
     },
     "uci_drift_concentration": {
       "working_point": "task062",
       "parameters": {
         "dt_ms": 0.1,
-        "duration_ms": 1000.0,
+        "duration_ms": 1800.0,
         "n_subnets": 5,
         "pair_strides": [
           1,
@@ -167,10 +167,10 @@
         "cd_overlap_gain_pA": 500.0,
         "cd_overlap_max_pA": 240.0,
         "cd_soma_conductance_pA_per_v": 11.0,
-        "cd_threshold_v": 1.8,
+        "cd_threshold_v": 0.4,
         "cd_refractory_ms": 10.0
       },
-      "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task062. Updated to the 1 s formal RTP sample; readout counts use the 500-1000 ms window."
+      "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task062."
     }
   },
   "implementation_perturbation": {
@@ -189,10 +189,16 @@
       "cd_branch_synapse": [
         "cd_branch_a_input_pA",
         "cd_branch_b_input_pA"
+      ],
+      "cd_branch_delay": [
+        "cd_branch_a_delay_ms",
+        "cd_branch_b_delay_ms"
       ]
     },
+    "physical_delay_rule": "independent multiplicative Gaussian perturbation per branch-feature-subnet connection; clamp to dt_ms and round to the nearest dt_ms",
+    "signed_relative_delay_grid_perturbed": false,
     "repetition_seed_source": "formal_poisson_seed_library.json master seed",
-    "subnet_count_and_delay_lines_are_not_perturbed": true
+    "subnet_count_is_not_perturbed": true
   },
   "readout": {
     "features": "raw CD spike counts",
@@ -202,6 +208,7 @@
     "summaries": "mean and sample standard deviation across five repetitions",
     "random_forest": {
       "n_estimators": 300,
+      "n_jobs": 4,
       "max_features": [
         "sqrt",
         0.5

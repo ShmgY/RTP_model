@@ -434,8 +434,13 @@ def _connect_delay_bank(rda, cd, layout, n_samples, n_subnets, n_channels, confi
                 pre_b.append(rda_offset + channel_b)
                 post_a.append(cd_base + feature_index)
                 post_b.append(cd_base + feature_index)
-                delays_a.append(base_delay_ms + max(signed_delay_ms, 0.0))
-                delays_b.append(base_delay_ms + max(-signed_delay_ms, 0.0))
+                connection_index = feature_index * n_subnets + subnet_index
+                if local_mismatch is not None and "cd_branch_a_delay_ms" in local_mismatch:
+                    delays_a.append(float(local_mismatch["cd_branch_a_delay_ms"][connection_index]))
+                    delays_b.append(float(local_mismatch["cd_branch_b_delay_ms"][connection_index]))
+                else:
+                    delays_a.append(base_delay_ms + max(signed_delay_ms, 0.0))
+                    delays_b.append(base_delay_ms + max(-signed_delay_ms, 0.0))
     branch_a = Synapses(rda, cd, model="w : amp (constant)", on_pre="I_a_post += w")
     branch_a.connect(i=np.asarray(pre_a, dtype=np.int32), j=np.asarray(post_a, dtype=np.int32))
     branch_a.delay = np.asarray(delays_a, dtype=np.float64) * ms

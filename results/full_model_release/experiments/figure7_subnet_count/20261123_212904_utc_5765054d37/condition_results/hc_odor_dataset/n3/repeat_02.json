@@ -1,0 +1,98 @@
+{
+  "schema": "figure7_condition_result_v1",
+  "fingerprint": {
+    "dataset": "hc_odor_dataset",
+    "repetition": 2,
+    "n_subnets": 3,
+    "archive_sha256": {
+      "0.0": "c38eacd5574f297efe39916ffeb5b5f112dc5ed0ab8eeac4e1122a44cf1bf90d",
+      "0.2": "1cbb12d42fa301bcb956f5ea62809f9ebd1883d0fa34d204e946e4adf2ef78af"
+    },
+    "readout": {
+      "features": "raw CD spike counts",
+      "fit_data": "unperturbed train split",
+      "model_selection": "unperturbed validation split",
+      "evaluation": "held-out test split for 0% and 20% perturbation",
+      "summaries": "mean and sample standard deviation across five repetitions",
+      "random_forest": {
+        "n_estimators": 300,
+        "n_jobs": 4,
+        "max_features": [
+          "sqrt",
+          0.5
+        ],
+        "min_samples_leaf": [
+          1,
+          2
+        ],
+        "max_depth": [
+          null,
+          8,
+          16
+        ]
+      },
+      "rbf_svm": {
+        "c_values": [
+          0.1,
+          1.0,
+          3.0,
+          10.0,
+          30.0,
+          100.0
+        ],
+        "gamma_values": [
+          "scale",
+          "auto",
+          0.001,
+          0.01,
+          0.1,
+          1.0
+        ],
+        "standardize_from_train": true
+      },
+      "model_seed": 20260730
+    }
+  },
+  "rows": [
+    {
+      "dataset": "hc_odor_dataset",
+      "repetition": 2,
+      "n_subnets": 3,
+      "readout": "RF",
+      "sigma": 0.0,
+      "accuracy": 0.993,
+      "validation_accuracy": 0.994,
+      "selected_parameters": "{\"max_depth\": null, \"max_features\": \"sqrt\", \"min_samples_leaf\": 1, \"n_estimators\": 300}"
+    },
+    {
+      "dataset": "hc_odor_dataset",
+      "repetition": 2,
+      "n_subnets": 3,
+      "readout": "RF",
+      "sigma": 0.2,
+      "accuracy": 0.826,
+      "validation_accuracy": 0.994,
+      "selected_parameters": "{\"max_depth\": null, \"max_features\": \"sqrt\", \"min_samples_leaf\": 1, \"n_estimators\": 300}"
+    },
+    {
+      "dataset": "hc_odor_dataset",
+      "repetition": 2,
+      "n_subnets": 3,
+      "readout": "RBF-SVM",
+      "sigma": 0.0,
+      "accuracy": 0.992,
+      "validation_accuracy": 0.995,
+      "selected_parameters": "{\"C\": 0.1, \"gamma\": 0.1}"
+    },
+    {
+      "dataset": "hc_odor_dataset",
+      "repetition": 2,
+      "n_subnets": 3,
+      "readout": "RBF-SVM",
+      "sigma": 0.2,
+      "accuracy": 0.456,
+      "validation_accuracy": 0.995,
+      "selected_parameters": "{\"C\": 0.1, \"gamma\": 0.1}"
+    }
+  ]
+}

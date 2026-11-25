@@ -26,22 +26,23 @@ from rtp_release.seed_library import load_seed_library
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / "config" / "figure7_configs.json"
 RTP_CONFIG_PATH = ROOT / "config" / "rtp_frontend_configs.json"
-RESULT_ROOT = ROOT / "results" / "figure7_subnet_count_1s_tail500"
+RESULT_ROOT = ROOT / "results" / "figure7_subnet_count_1p8s_full"
 SEED_PATH = ROOT / "config" / "formal_poisson_seed_library.json"
 
 
 def load_config(path: str | Path = CONFIG_PATH) -> dict:
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
-    if cfg.get("schema") != "rtp_subnet_count_figure7_v2":
+    if cfg.get("schema") != "rtp_subnet_count_figure7_v4":
         raise ValueError("Unexpected Figure 7 configuration schema")
     if cfg["subnet_counts"] != [1, 3, 5, 8] or cfg["perturbation_levels"] != [0.0, 0.2]:
         raise ValueError("Figure 7 expects N=1,3,5,8 and perturbations 0%,20%")
     protocol = cfg["input_protocol"]
     window = tuple(float(value) for value in protocol["readout_window_ms"])
+    duration_ms = float(protocol["frontend_duration_ms"])
     if (not protocol.get("same_poisson_streams_across_subnet_conditions")
-            or float(protocol["frontend_duration_ms"]) != 1000.0
-            or window != (500.0, 1000.0)):
-        raise ValueError("Figure 7 must use shared 1 s Poisson streams and read out only 500–1000 ms")
+            or duration_ms != 1800.0
+            or window != (0.0, duration_ms)):
+        raise ValueError("Figure 7 must use shared 1.8 s Poisson streams and read out the full 0–1800 ms interval")
     for dataset in cfg["datasets"]:
         duration_ms = float(cfg["rtp_base_parameters"][dataset]["parameters"]["duration_ms"])
         if duration_ms != float(protocol["frontend_duration_ms"]):
@@ -74,23 +75,80 @@ def _seeded_normal(seed: int, name: str, size: int) -> np.ndarray:
     return np.random.default_rng(state).standard_normal(size)
 
 
+def _nominal_branch_delays(config: RTPFrontendConfig, channels: int) -> tuple[np.ndarray, np.ndarray]:
+    layout = make_pair_delay_layout(channels, config)
+    delays_a, delays_b = [], []
+    for _, _, signed_delay_ms in layout:
+        base_delay_ms = max(config.dt_ms, abs(signed_delay_ms))
+        delays_a.append(base_delay_ms + max(signed_delay_ms, 0.0))
+        delays_b.append(base_delay_ms + max(-signed_delay_ms, 0.0))
+    # Match _connect_delay_bank's feature-major, subnet-minor connection order.
+    return (
+        np.repeat(np.asarray(delays_a, dtype=np.float64), config.n_subnets),
+        np.repeat(np.asarray(delays_b, dtype=np.float64), config.n_subnets),
+    )
+
+
 def _local_mismatch(config: RTPFrontendConfig, channels: int, sigma: float, seed: int) -> dict[str, np.ndarray] | None:
     if sigma == 0:
         return None
     layout = make_pair_delay_layout(channels, config)
+    nominal_delay_a, nominal_delay_b = _nominal_branch_delays(config, channels)
     bases = {
         "rda_threshold_v": (config.rda_threshold_v, channels * config.n_subnets, "rda_neuron"),
         "input_accumulator_increment": (config.input_accumulator_increment, channels * config.n_subnets, "input_to_rda_synapse"),
         "cd_threshold_v": (config.cd_threshold_v, len(layout), "cd_neuron"),
         "cd_branch_a_input_pA": (config.cd_branch_input_pA, len(layout) * config.n_subnets, "cd_branch_synapse"),
         "cd_branch_b_input_pA": (config.cd_branch_input_pA, len(layout) * config.n_subnets, "cd_branch_synapse"),
+        "cd_branch_a_delay_ms": (nominal_delay_a, nominal_delay_a.size, "cd_branch_delay"),
+        "cd_branch_b_delay_ms": (nominal_delay_b, nominal_delay_b.size, "cd_branch_delay"),
     }
     output = {}
     for field, (base, size, resource) in bases.items():
-        noise = _seeded_normal(seed, resource + "." + field, size)
-        values = float(base) * np.maximum(0.0, 1.0 + sigma * noise)
-        output[field] = np.maximum(values, np.finfo(np.float64).eps) if base >= 0 else np.minimum(values, -np.finfo(np.float64).eps)
+        base_values = np.asarray(base, dtype=np.float64)
+        noise = _seeded_normal(seed, resource + "." + field, int(size))
+        if field.endswith("_delay_ms"):
+            perturbed = base_values * np.maximum(0.0, 1.0 + sigma * noise)
+            quantized = np.rint(perturbed / config.dt_ms) * config.dt_ms
+            output[field] = np.maximum(quantized, config.dt_ms)
+        else:
+            values = base_values * np.maximum(0.0, 1.0 + sigma * noise)
+            output[field] = (
+                np.maximum(values, np.finfo(np.float64).eps)
+                if np.all(base_values >= 0.0)
+                else np.minimum(values, -np.finfo(np.float64).eps)
+            )
     return output
+
+
+def _mismatch_manifest(
+    config: RTPFrontendConfig, channels: int, mismatch: dict[str, np.ndarray] | None,
+) -> dict | None:
+    if mismatch is None:
+        return None
+    arrays = {}
+    for name, values in sorted(mismatch.items()):
+        contiguous = np.ascontiguousarray(values, dtype=np.float64)
+        arrays[name] = {
+            "shape": list(contiguous.shape),
+            "sha256": hashlib.sha256(contiguous.tobytes()).hexdigest(),
+        }
+    nominal_a, nominal_b = _nominal_branch_delays(config, channels)
+    effective_a = mismatch["cd_branch_a_delay_ms"]
+    effective_b = mismatch["cd_branch_b_delay_ms"]
+    return {
+        "arrays": arrays,
+        "physical_delay_quantization_ms": config.dt_ms,
+        "physical_delay_minimum_ms": config.dt_ms,
+        "changed_connection_count_by_branch": {
+            "a": int(np.count_nonzero(effective_a != nominal_a)),
+            "b": int(np.count_nonzero(effective_b != nominal_b)),
+        },
+        "total_connection_count_by_branch": {
+            "a": int(nominal_a.size),
+            "b": int(nominal_b.size),
+        },
+    }
 
 
 def _load_source(dataset: str, repetition: int, result_root: Path) -> tuple[Path, dict[str, np.ndarray]]:
@@ -123,7 +181,16 @@ def _frontend_archive(
     # HC sources record the master seed explicitly; sensor sources record only
     # their split seed. Both perturbation paths use the repetition master seed.
     repetition_seed = int(source["repetition_seed"]) if "repetition_seed" in source else int(library.master_seed(repetition))
-    fingerprint = json.loads(json.dumps({"source_sha256": _digest(source_path), "config": {name: getattr(config, name) for name in config.__dataclass_fields__}, "readout_window_ms": list(window_ms), "sigma": sigma, "seed": repetition_seed}))
+    mismatch = _local_mismatch(config, source["rates_hz"].shape[1], sigma, repetition_seed)
+    fingerprint = json.loads(json.dumps({
+        "source_sha256": _digest(source_path),
+        "config": {name: getattr(config, name) for name in config.__dataclass_fields__},
+        "readout_window_ms": list(window_ms),
+        "sigma": sigma,
+        "seed": repetition_seed,
+        "perturbation_protocol": cfg["implementation_perturbation"],
+        "effective_mismatch": _mismatch_manifest(config, source["rates_hz"].shape[1], mismatch),
+    }))
     if output.is_file() and not force:
         with np.load(output, allow_pickle=False) as saved:
             metadata = json.loads(str(saved["metadata_json"].item()))
@@ -134,7 +201,6 @@ def _frontend_archive(
     n = len(source["sample_ids"])
     counts = []
     chunk_size = int(cfg["input_protocol"]["chunk_size"])
-    mismatch = _local_mismatch(config, source["rates_hz"].shape[1], sigma, repetition_seed)
     n_chunks = ceil(n / chunk_size)
     for chunk_index, start in enumerate(range(0, n, chunk_size), start=1):
         stop = min(n, start + chunk_size)
@@ -192,77 +258,79 @@ def _frontend_archive(
 
 
 def _run_subnet_pipeline_worker(
-    n_subnets: int, config_path: str, result_root: str, force: bool, event_queue,
+    n_subnets: int, repetition: int, config_path: str, result_root: str,
+    force: bool, event_queue,
 ) -> int:
-    """Finish each condition's two RTP archives, then its ML readout."""
+    """Finish one repetition's RTP archives and ML readout for a subnet count."""
     cfg = load_config(config_path)
     root = Path(result_root)
-    total = len(cfg["datasets"]) * len(cfg["repetitions"]) * len(cfg["perturbation_levels"])
+    if repetition not in cfg["repetitions"]:
+        raise ValueError(f"Unknown Figure 7 repetition: {repetition}")
+    total = len(cfg["datasets"]) * len(cfg["perturbation_levels"])
     event_queue.put({"stage": "rtp", "action": "subnet_start", "n_subnets": n_subnets,
-                     "total_archives": total})
+                     "repetition": repetition, "total_archives": total})
     archive_index = 0
     condition_index = 0
-    conditions = len(cfg["datasets"]) * len(cfg["repetitions"])
+    conditions = len(cfg["datasets"])
     for dataset in cfg["datasets"]:
-        for repetition in cfg["repetitions"]:
-            condition_index += 1
-            source_path, source = _load_source(dataset, int(repetition), root)
-            condition_archives = {}
-            for sigma in cfg["perturbation_levels"]:
-                archive_index += 1
-                label = "sigma_0" if float(sigma) == 0 else "sigma_0p2"
-                output = root / "frontends" / dataset / f"n{n_subnets}" / f"repeat_{int(repetition):02d}" / f"{label}.npz"
-                reused = output.is_file() and not force
+        condition_index += 1
+        source_path, source = _load_source(dataset, int(repetition), root)
+        condition_archives = {}
+        for sigma in cfg["perturbation_levels"]:
+            archive_index += 1
+            label = "sigma_0" if float(sigma) == 0 else "sigma_0p2"
+            output = root / "frontends" / dataset / f"n{n_subnets}" / f"repeat_{int(repetition):02d}" / f"{label}.npz"
+            reused = output.is_file() and not force
+            event_queue.put({
+                "stage": "rtp", "action": "archive_start", "n_subnets": n_subnets,
+                "archive_index": archive_index, "total_archives": total,
+                "dataset": dataset, "repetition": int(repetition),
+                "sigma": float(sigma), "reused": reused,
+            })
+
+            def report_chunk(details, *, dataset=dataset, repetition=int(repetition), sigma=float(sigma),
+                             archive_index=archive_index):
                 event_queue.put({
-                    "stage": "rtp", "action": "archive_start", "n_subnets": n_subnets,
+                    "stage": "rtp", "action": "chunk", "n_subnets": n_subnets,
                     "archive_index": archive_index, "total_archives": total,
-                    "dataset": dataset, "repetition": int(repetition),
-                    "sigma": float(sigma), "reused": reused,
+                    "dataset": dataset, "repetition": repetition, "sigma": sigma,
+                    **details,
                 })
 
-                def report_chunk(details, *, dataset=dataset, repetition=int(repetition), sigma=float(sigma),
-                                 archive_index=archive_index):
-                    event_queue.put({
-                        "stage": "rtp", "action": "chunk", "n_subnets": n_subnets,
-                        "archive_index": archive_index, "total_archives": total,
-                        "dataset": dataset, "repetition": repetition, "sigma": sigma,
-                        **details,
-                    })
-
-                archive = _frontend_archive(
-                    cfg, dataset, n_subnets, int(repetition), float(sigma),
-                    source_path, source, force, root,
-                    progress_callback=report_chunk,
-                )
-                condition_archives[float(sigma)] = archive
-                event_queue.put({
-                    "stage": "rtp", "action": "archive_complete", "n_subnets": n_subnets,
-                    "archive_index": archive_index, "total_archives": total,
-                    "dataset": dataset, "repetition": int(repetition),
-                    "sigma": float(sigma), "reused": reused, "archive": str(archive),
-                })
-            event_queue.put({"stage": "ml", "action": "condition_start",
-                             "n_subnets": n_subnets, "condition": condition_index,
-                             "conditions": conditions, "dataset": dataset,
-                             "repetition": int(repetition)})
-
-            def report_grid(message: str) -> None:
-                event_queue.put({"stage": "ml", "action": "grid_progress",
-                                 "n_subnets": n_subnets, "condition": condition_index,
-                                 "conditions": conditions, "dataset": dataset,
-                                 "repetition": int(repetition), "message": message})
-
-            result_path, reused_result = _evaluate_condition(
-                cfg, dataset, int(repetition), n_subnets, condition_archives,
-                root, force, report_grid,
+            archive = _frontend_archive(
+                cfg, dataset, n_subnets, int(repetition), float(sigma),
+                source_path, source, force, root,
+                progress_callback=report_chunk,
             )
-            event_queue.put({"stage": "ml", "action": "condition_complete",
+            condition_archives[float(sigma)] = archive
+            event_queue.put({
+                "stage": "rtp", "action": "archive_complete", "n_subnets": n_subnets,
+                "archive_index": archive_index, "total_archives": total,
+                "dataset": dataset, "repetition": int(repetition),
+                "sigma": float(sigma), "reused": reused, "archive": str(archive),
+            })
+        event_queue.put({"stage": "ml", "action": "condition_start",
+                         "n_subnets": n_subnets, "condition": condition_index,
+                         "conditions": conditions, "dataset": dataset,
+                         "repetition": int(repetition)})
+
+        def report_grid(message: str) -> None:
+            event_queue.put({"stage": "ml", "action": "grid_progress",
                              "n_subnets": n_subnets, "condition": condition_index,
                              "conditions": conditions, "dataset": dataset,
-                             "repetition": int(repetition), "reused": reused_result,
-                             "result": str(result_path)})
+                             "repetition": int(repetition), "message": message})
+
+        result_path, reused_result = _evaluate_condition(
+            cfg, dataset, int(repetition), n_subnets, condition_archives,
+            root, force, report_grid,
+        )
+        event_queue.put({"stage": "ml", "action": "condition_complete",
+                         "n_subnets": n_subnets, "condition": condition_index,
+                         "conditions": conditions, "dataset": dataset,
+                         "repetition": int(repetition), "reused": reused_result,
+                         "result": str(result_path)})
     event_queue.put({"stage": "rtp", "action": "subnet_complete", "n_subnets": n_subnets,
-                     "total_archives": total})
+                     "repetition": repetition, "total_archives": total})
     return n_subnets
 
 
@@ -288,9 +356,9 @@ def _fit_evaluate(
         best_score, best_model, best_params = -1.0, None, None
         for i, spec in enumerate(specs):
             if family == "RF":
-                # Four subnet workers can reach ML at once; one RF thread per
-                # worker avoids multiplying CPU demand by another factor of four.
-                model = RandomForestClassifier(**spec, n_jobs=1, random_state=seed + i)
+                # Repetition-level workers can reach ML together; one RF thread
+                # per worker avoids nested CPU oversubscription.
+                model = RandomForestClassifier(**spec, n_jobs=settings["random_forest"]["n_jobs"], random_state=seed + i)
             else:
                 model = make_pipeline(StandardScaler(), SVC(kernel="rbf", **spec))
             model.fit(clean["cd_counts"][train], clean["targets"][train])
@@ -423,21 +491,26 @@ def run_figure7(
                 "elapsed_seconds": perf_counter() - source_started})
 
     total_per_n = len(cfg["datasets"]) * len(cfg["repetitions"]) * len(cfg["perturbation_levels"])
+    worker_jobs = [
+        (int(n_subnets), int(repetition))
+        for n_subnets in cfg["subnet_counts"]
+        for repetition in cfg["repetitions"]
+    ]
     report({"stage": "rtp", "action": "parallel_start", "subnet_counts": list(cfg["subnet_counts"]),
             "archives_per_subnet": total_per_n,
             "conditions_per_subnet": len(cfg["datasets"]) * len(cfg["repetitions"]),
-            "workers": len(cfg["subnet_counts"])})
+            "workers": len(worker_jobs), "parallelism": "subnet-count by repetition"})
     context = multiprocessing.get_context("spawn")
     worker_errors: list[str] = []
     with context.Manager() as manager:
         events = manager.Queue()
-        with ProcessPoolExecutor(max_workers=len(cfg["subnet_counts"]), mp_context=context) as executor:
+        with ProcessPoolExecutor(max_workers=len(worker_jobs), mp_context=context) as executor:
             futures = {
                 executor.submit(
-                    _run_subnet_pipeline_worker, int(n_subnets), str(config_path),
-                    str(result_root), force, events,
-                ): int(n_subnets)
-                for n_subnets in cfg["subnet_counts"]
+                    _run_subnet_pipeline_worker, n_subnets, repetition,
+                    str(config_path), str(result_root), force, events,
+                ): (n_subnets, repetition)
+                for n_subnets, repetition in worker_jobs
             }
             while futures:
                 try:
@@ -449,18 +522,21 @@ def run_figure7(
                             break
                 except queue.Empty:
                     pass
-                for future, n_subnets in list(futures.items()):
+                for future, job in list(futures.items()):
                     if future.done():
                         try:
                             future.result()
                         except Exception as exc:
+                            n_subnets, repetition = job
                             message = f"N={n_subnets}: {type(exc).__name__}: {exc}"
                             worker_errors.append(message)
                             report({"stage": "rtp", "action": "worker_failed",
-                                    "n_subnets": n_subnets, "error": message})
+                                    "n_subnets": n_subnets, "repetition": repetition,
+                                    "error": message})
                         del futures[future]
+                        n_subnets, repetition = job
                         report({"stage": "rtp", "action": "subnet_worker_exited",
-                                "n_subnets": n_subnets})
+                                "n_subnets": n_subnets, "repetition": repetition})
             while True:
                 try:
                     report(events.get_nowait())

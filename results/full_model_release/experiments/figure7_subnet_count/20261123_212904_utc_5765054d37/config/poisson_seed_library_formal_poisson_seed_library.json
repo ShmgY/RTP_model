@@ -1,0 +1,21 @@
+{
+  "derivation": {
+    "bit_generator": "PCG64",
+    "channel_rule": "One stream generates the [channel, time] raster in fixed channel order.",
+    "generator": "numpy.random.SeedSequence(entropy=master_seed, spawn_key=stream_key) feeding PCG64",
+    "hc_stream_key": ["0", "subset_id", "label_index", "trial_index", "subnet_index"],
+    "sensor_dataset_ids": {
+      "uci_gas_drift": 1,
+      "uci_drift_concentration": 2
+    },
+    "sensor_stream_key": ["sensor_dataset_id", "raw_row_id", "subnet_index"]
+  },
+  "master_seeds": [
+    3244640537,
+    580181347,
+    1959552130,
+    1042716632,
+    1379478681
+  ],
+  "schema": "formal_poisson_seed_library_v1"
+}

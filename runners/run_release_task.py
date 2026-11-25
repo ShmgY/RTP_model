@@ -58,14 +58,18 @@ def _atomic_json(path: Path, data: dict) -> None:
     temporary.replace(path)
 
 
-def _session(path: Path) -> dict:
+def _session(path: Path, requested_stage: str | None = None) -> dict:
     path = path.resolve()
     if not path.is_relative_to((ROOT / "results").resolve()):
         raise ValueError("Session JSON must live under model_release/results")
     data = json.loads(path.read_text(encoding="utf-8"))
     if data.get("schema") != "model_release_terminal_session_v1":
         raise ValueError(f"Unrecognized terminal session: {path}")
+    if requested_stage is not None and requested_stage not in data["roots"]:
+        raise ValueError(f"Session has no {requested_stage} stage: {path}")
     for stage, raw_root in data["roots"].items():
+        if requested_stage is not None and stage != requested_stage:
+            continue
         root = Path(raw_root).resolve()
         if not root.is_relative_to(EXPERIMENTS.resolve()):
             raise ValueError(f"Invalid {stage} result root: {root}")
@@ -522,11 +526,11 @@ def main() -> None:
         for index, values in enumerate(_tasks(args.stage)):
             print(index, *values)
     elif args.command == "task":
-        task(_session(args.session), args.stage, args.index)
+        task(_session(args.session, args.stage), args.stage, args.index)
     elif args.command == "finalize":
-        finalize(_session(args.session), args.stage)
+        finalize(_session(args.session, args.stage), args.stage)
     else:
-        whole(_session(args.session), args.stage)
+        whole(_session(args.session, args.stage), args.stage)
 
 
 if __name__ == "__main__":

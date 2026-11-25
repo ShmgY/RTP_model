@@ -1,0 +1,98 @@
+{
+  "schema": "figure7_condition_result_v1",
+  "fingerprint": {
+    "dataset": "uci_drift_concentration",
+    "repetition": 3,
+    "n_subnets": 8,
+    "archive_sha256": {
+      "0.0": "8e213960a5651facc4faed113d4454fa43fc0c0c0880111e2675a226c04ccab7",
+      "0.2": "3cfacd98a9df62a87e96e0d850dc8fa2854e60023be8b2ced2254f58108531b2"
+    },
+    "readout": {
+      "features": "raw CD spike counts",
+      "fit_data": "unperturbed train split",
+      "model_selection": "unperturbed validation split",
+      "evaluation": "held-out test split for 0% and 20% perturbation",
+      "summaries": "mean and sample standard deviation across five repetitions",
+      "random_forest": {
+        "n_estimators": 300,
+        "n_jobs": 4,
+        "max_features": [
+          "sqrt",
+          0.5
+        ],
+        "min_samples_leaf": [
+          1,
+          2
+        ],
+        "max_depth": [
+          null,
+          8,
+          16
+        ]
+      },
+      "rbf_svm": {
+        "c_values": [
+          0.1,
+          1.0,
+          3.0,
+          10.0,
+          30.0,
+          100.0
+        ],
+        "gamma_values": [
+          "scale",
+          "auto",
+          0.001,
+          0.01,
+          0.1,
+          1.0
+        ],
+        "standardize_from_train": true
+      },
+      "model_seed": 20260730
+    }
+  },
+  "rows": [
+    {
+      "dataset": "uci_drift_concentration",
+      "repetition": 3,
+      "n_subnets": 8,
+      "readout": "RF",
+      "sigma": 0.0,
+      "accuracy": 0.9266666666666666,
+      "validation_accuracy": 0.9366666666666666,
+      "selected_parameters": "{\"max_depth\": 8, \"max_features\": \"sqrt\", \"min_samples_leaf\": 1, \"n_estimators\": 300}"
+    },
+    {
+      "dataset": "uci_drift_concentration",
+      "repetition": 3,
+      "n_subnets": 8,
+      "readout": "RF",
+      "sigma": 0.2,
+      "accuracy": 0.72,
+      "validation_accuracy": 0.9366666666666666,
+      "selected_parameters": "{\"max_depth\": 8, \"max_features\": \"sqrt\", \"min_samples_leaf\": 1, \"n_estimators\": 300}"
+    },
+    {
+      "dataset": "uci_drift_concentration",
+      "repetition": 3,
+      "n_subnets": 8,
+      "readout": "RBF-SVM",
+      "sigma": 0.0,
+      "accuracy": 0.9266666666666666,
+      "validation_accuracy": 0.93,
+      "selected_parameters": "{\"C\": 30.0, \"gamma\": 0.001}"
+    },
+    {
+      "dataset": "uci_drift_concentration",
+      "repetition": 3,
+      "n_subnets": 8,
+      "readout": "RBF-SVM",
+      "sigma": 0.2,
+      "accuracy": 0.2633333333333333,
+      "validation_accuracy": 0.93,
+      "selected_parameters": "{\"C\": 30.0, \"gamma\": 0.001}"
+    }
+  ]
+}

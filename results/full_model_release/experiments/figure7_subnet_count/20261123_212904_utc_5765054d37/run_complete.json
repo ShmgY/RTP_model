@@ -1,0 +1,1070 @@
+{
+  "files": [
+    {
+      "mtime_ns": 1795475330674587967,
+      "path": "condition_results/hc_odor_dataset/n1/repeat_01.json",
+      "size_bytes": 2508
+    },
+    {
+      "mtime_ns": 1795475289903789439,
+      "path": "condition_results/hc_odor_dataset/n1/repeat_02.json",
+      "size_bytes": 2498
+    },
+    {
+      "mtime_ns": 1795475257491751737,
+      "path": "condition_results/hc_odor_dataset/n1/repeat_03.json",
+      "size_bytes": 2493
+    },
+    {
+      "mtime_ns": 1795475980591376746,
+      "path": "condition_results/hc_odor_dataset/n1/repeat_04.json",
+      "size_bytes": 2519
+    },
+    {
+      "mtime_ns": 1795477623675588413,
+      "path": "condition_results/hc_odor_dataset/n1/repeat_05.json",
+      "size_bytes": 2512
+    },
+    {
+      "mtime_ns": 1795475376071266572,
+      "path": "condition_results/hc_odor_dataset/n3/repeat_01.json",
+      "size_bytes": 2497
+    },
+    {
+      "mtime_ns": 1795475317110306002,
+      "path": "condition_results/hc_odor_dataset/n3/repeat_02.json",
+      "size_bytes": 2503
+    },
+    {
+      "mtime_ns": 1795475298183843492,
+      "path": "condition_results/hc_odor_dataset/n3/repeat_03.json",
+      "size_bytes": 2503
+    },
+    {
+      "mtime_ns": 1795475777649841105,
+      "path": "condition_results/hc_odor_dataset/n3/repeat_04.json",
+      "size_bytes": 2514
+    },
+    {
+      "mtime_ns": 1795478581410222719,
+      "path": "condition_results/hc_odor_dataset/n3/repeat_05.json",
+      "size_bytes": 2503
+    },
+    {
+      "mtime_ns": 1795475443132589379,
+      "path": "condition_results/hc_odor_dataset/n5/repeat_01.json",
+      "size_bytes": 2507
+    },
+    {
+      "mtime_ns": 1795475137342849353,
+      "path": "condition_results/hc_odor_dataset/n5/repeat_02.json",
+      "size_bytes": 2505
+    },
+    {
+      "mtime_ns": 1795475364430340272,
+      "path": "condition_results/hc_odor_dataset/n5/repeat_03.json",
+      "size_bytes": 2493
+    },
+    {
+      "mtime_ns": 1795476878534926808,
+      "path": "condition_results/hc_odor_dataset/n5/repeat_04.json",
+      "size_bytes": 2502
+    },
+    {
+      "mtime_ns": 1795478991116580528,
+      "path": "condition_results/hc_odor_dataset/n5/repeat_05.json",
+      "size_bytes": 2505
+    },
+    {
+      "mtime_ns": 1795475369366345373,
+      "path": "condition_results/hc_odor_dataset/n8/repeat_01.json",
+      "size_bytes": 2512
+    },
+    {
+      "mtime_ns": 1795475970342322638,
+      "path": "condition_results/hc_odor_dataset/n8/repeat_02.json",
+      "size_bytes": 2515
+    },
+    {
+      "mtime_ns": 1795475426392354520,
+      "path": "condition_results/hc_odor_dataset/n8/repeat_03.json",
+      "size_bytes": 2503
+    },
+    {
+      "mtime_ns": 1795476846097062821,
+      "path": "condition_results/hc_odor_dataset/n8/repeat_04.json",
+      "size_bytes": 2494
+    },
+    {
+      "mtime_ns": 1795479056604125465,
+      "path": "condition_results/hc_odor_dataset/n8/repeat_05.json",
+      "size_bytes": 2513
+    },
+    {
+      "mtime_ns": 1795477071451787233,
+      "path": "condition_results/uci_drift_concentration/n1/repeat_01.json",
+      "size_bytes": 2635
+    },
+    {
+      "mtime_ns": 1795477627338630976,
+      "path": "condition_results/uci_drift_concentration/n1/repeat_02.json",
+      "size_bytes": 2648
+    },
+    {
+      "mtime_ns": 1795477668357957032,
+      "path": "condition_results/uci_drift_concentration/n1/repeat_03.json",
+      "size_bytes": 2626
+    },
+    {
+      "mtime_ns": 1795477725459762730,
+      "path": "condition_results/uci_drift_concentration/n1/repeat_04.json",
+      "size_bytes": 2659
+    },
+    {
+      "mtime_ns": 1795478387279241443,
+      "path": "condition_results/uci_drift_concentration/n1/repeat_05.json",
+      "size_bytes": 2623
+    },
+    {
+      "mtime_ns": 1795477050213646462,
+      "path": "condition_results/uci_drift_concentration/n3/repeat_01.json",
+      "size_bytes": 2654
+    },
+    {
+      "mtime_ns": 1795477643342539693,
+      "path": "condition_results/uci_drift_concentration/n3/repeat_02.json",
+      "size_bytes": 2656
+    },
+    {
+      "mtime_ns": 1795477756202306115,
+      "path": "condition_results/uci_drift_concentration/n3/repeat_03.json",
+      "size_bytes": 2609
+    },
+    {
+      "mtime_ns": 1795477888212162560,
+      "path": "condition_results/uci_drift_concentration/n3/repeat_04.json",
+      "size_bytes": 2570
+    },
+    {
+      "mtime_ns": 1795478476552299788,
+      "path": "condition_results/uci_drift_concentration/n3/repeat_05.json",
+      "size_bytes": 2654
+    },
+    {
+      "mtime_ns": 1795477251672725514,
+      "path": "condition_results/uci_drift_concentration/n5/repeat_01.json",
+      "size_bytes": 2622
+    },
+    {
+      "mtime_ns": 1795478201343224877,
+      "path": "condition_results/uci_drift_concentration/n5/repeat_02.json",
+      "size_bytes": 2632
+    },
+    {
+      "mtime_ns": 1795477750238869909,
+      "path": "condition_results/uci_drift_concentration/n5/repeat_03.json",
+      "size_bytes": 2614
+    },
+    {
+      "mtime_ns": 1795478414516439467,
+      "path": "condition_results/uci_drift_concentration/n5/repeat_04.json",
+      "size_bytes": 2628
+    },
+    {
+      "mtime_ns": 1795478599377386093,
+      "path": "condition_results/uci_drift_concentration/n5/repeat_05.json",
+      "size_bytes": 2655
+    },
+    {
+      "mtime_ns": 1795477456507279214,
+      "path": "condition_results/uci_drift_concentration/n8/repeat_01.json",
+      "size_bytes": 2611
+    },
+    {
+      "mtime_ns": 1795477743732519662,
+      "path": "condition_results/uci_drift_concentration/n8/repeat_02.json",
+      "size_bytes": 2624
+    },
+    {
+      "mtime_ns": 1795478062201884413,
+      "path": "condition_results/uci_drift_concentration/n8/repeat_03.json",
+      "size_bytes": 2605
+    },
+    {
+      "mtime_ns": 1795478764781414412,
+      "path": "condition_results/uci_drift_concentration/n8/repeat_04.json",
+      "size_bytes": 2634
+    },
+    {
+      "mtime_ns": 1795478672890786366,
+      "path": "condition_results/uci_drift_concentration/n8/repeat_05.json",
+      "size_bytes": 2618
+    },
+    {
+      "mtime_ns": 1795475881850590130,
+      "path": "condition_results/uci_gas_drift/n1/repeat_01.json",
+      "size_bytes": 2529
+    },
+    {
+      "mtime_ns": 1795476261957225818,
+      "path": "condition_results/uci_gas_drift/n1/repeat_02.json",
+      "size_bytes": 2521
+    },
+    {
+      "mtime_ns": 1795476900231950275,
+      "path": "condition_results/uci_gas_drift/n1/repeat_03.json",
+      "size_bytes": 2590
+    },
+    {
+      "mtime_ns": 1795476960714703129,
+      "path": "condition_results/uci_gas_drift/n1/repeat_04.json",
+      "size_bytes": 2547
+    },
+    {
+      "mtime_ns": 1795477140391184953,
+      "path": "condition_results/uci_gas_drift/n1/repeat_05.json",
+      "size_bytes": 2542
+    },
+    {
+      "mtime_ns": 1795476160155972423,
+      "path": "condition_results/uci_gas_drift/n3/repeat_01.json",
+      "size_bytes": 2576
+    },
+    {
+      "mtime_ns": 1795476562941427995,
+      "path": "condition_results/uci_gas_drift/n3/repeat_02.json",
+      "size_bytes": 2594
+    },
+    {
+      "mtime_ns": 1795476883417600429,
+      "path": "condition_results/uci_gas_drift/n3/repeat_03.json",
+      "size_bytes": 2604
+    },
+    {
+      "mtime_ns": 1795477163620753480,
+      "path": "condition_results/uci_gas_drift/n3/repeat_04.json",
+      "size_bytes": 2612
+    },
+    {
+      "mtime_ns": 1795477217407025411,
+      "path": "condition_results/uci_gas_drift/n3/repeat_05.json",
+      "size_bytes": 2569
+    },
+    {
+      "mtime_ns": 1795476084405096418,
+      "path": "condition_results/uci_gas_drift/n5/repeat_01.json",
+      "size_bytes": 2586
+    },
+    {
+      "mtime_ns": 1795476741838036789,
+      "path": "condition_results/uci_gas_drift/n5/repeat_02.json",
+      "size_bytes": 2570
+    },
+    {
+      "mtime_ns": 1795476960368582087,
+      "path": "condition_results/uci_gas_drift/n5/repeat_03.json",
+      "size_bytes": 2570
+    },
+    {
+      "mtime_ns": 1795477092110493059,
+      "path": "condition_results/uci_gas_drift/n5/repeat_04.json",
+      "size_bytes": 2584
+    },
+    {
+      "mtime_ns": 1795477299697296551,
+      "path": "condition_results/uci_gas_drift/n5/repeat_05.json",
+      "size_bytes": 2544
+    },
+    {
+      "mtime_ns": 1795476166529889821,
+      "path": "condition_results/uci_gas_drift/n8/repeat_01.json",
+      "size_bytes": 2558
+    },
+    {
+      "mtime_ns": 1795476816379214425,
+      "path": "condition_results/uci_gas_drift/n8/repeat_02.json",
+      "size_bytes": 2590
+    },
+    {
+      "mtime_ns": 1795477285916294201,
+      "path": "condition_results/uci_gas_drift/n8/repeat_03.json",
+      "size_bytes": 2580
+    },
+    {
+      "mtime_ns": 1795477345705538736,
+      "path": "condition_results/uci_gas_drift/n8/repeat_04.json",
+      "size_bytes": 2576
+    },
+    {
+      "mtime_ns": 1795477282316472301,
+      "path": "condition_results/uci_gas_drift/n8/repeat_05.json",
+      "size_bytes": 2544
+    },
+    {
+      "mtime_ns": 1795479083239390431,
+      "path": "figures/figure7_rtp_subnet_count.png",
+      "size_bytes": 133197
+    },
+    {
+      "mtime_ns": 1795472773887413055,
+      "path": "frontends/hc_odor_dataset/n1/repeat_01/sigma_0.npz",
+      "size_bytes": 29050
+    },
+    {
+      "mtime_ns": 1795475322792373095,
+      "path": "frontends/hc_odor_dataset/n1/repeat_01/sigma_0p2.npz",
+      "size_bytes": 30194
+    },
+    {
+      "mtime_ns": 1795472707208686049,
+      "path": "frontends/hc_odor_dataset/n1/repeat_02/sigma_0.npz",
+      "size_bytes": 29037
+    },
+    {
+      "mtime_ns": 1795475284423064617,
+      "path": "frontends/hc_odor_dataset/n1/repeat_02/sigma_0p2.npz",
+      "size_bytes": 29641
+    },
+    {
+      "mtime_ns": 1795472858047547737,
+      "path": "frontends/hc_odor_dataset/n1/repeat_03/sigma_0.npz",
+      "size_bytes": 29032
+    },
+    {
+      "mtime_ns": 1795475250999219180,
+      "path": "frontends/hc_odor_dataset/n1/repeat_03/sigma_0p2.npz",
+      "size_bytes": 26678
+    },
+    {
+      "mtime_ns": 1795473372091988729,
+      "path": "frontends/hc_odor_dataset/n1/repeat_04/sigma_0.npz",
+      "size_bytes": 29202
+    },
+    {
+      "mtime_ns": 1795475974802155330,
+      "path": "frontends/hc_odor_dataset/n1/repeat_04/sigma_0p2.npz",
+      "size_bytes": 30643
+    },
+    {
+      "mtime_ns": 1795474758559160013,
+      "path": "frontends/hc_odor_dataset/n1/repeat_05/sigma_0.npz",
+      "size_bytes": 29148
+    },
+    {
+      "mtime_ns": 1795477617364238309,
+      "path": "frontends/hc_odor_dataset/n1/repeat_05/sigma_0p2.npz",
+      "size_bytes": 29293
+    },
+    {
+      "mtime_ns": 1795472790895300199,
+      "path": "frontends/hc_odor_dataset/n3/repeat_01/sigma_0.npz",
+      "size_bytes": 18909
+    },
+    {
+      "mtime_ns": 1795475371757427112,
+      "path": "frontends/hc_odor_dataset/n3/repeat_01/sigma_0p2.npz",
+      "size_bytes": 26338
+    },
+    {
+      "mtime_ns": 1795472705133188073,
+      "path": "frontends/hc_odor_dataset/n3/repeat_02/sigma_0.npz",
+      "size_bytes": 19021
+    },
+    {
+      "mtime_ns": 1795475312283216464,
+      "path": "frontends/hc_odor_dataset/n3/repeat_02/sigma_0p2.npz",
+      "size_bytes": 24938
+    },
+    {
+      "mtime_ns": 1795472875122351024,
+      "path": "frontends/hc_odor_dataset/n3/repeat_03/sigma_0.npz",
+      "size_bytes": 19068
+    },
+    {
+      "mtime_ns": 1795475293784225402,
+      "path": "frontends/hc_odor_dataset/n3/repeat_03/sigma_0p2.npz",
+      "size_bytes": 23119
+    },
+    {
+      "mtime_ns": 1795473374490897617,
+      "path": "frontends/hc_odor_dataset/n3/repeat_04/sigma_0.npz",
+      "size_bytes": 18997
+    },
+    {
+      "mtime_ns": 1795475772142287926,
+      "path": "frontends/hc_odor_dataset/n3/repeat_04/sigma_0p2.npz",
+      "size_bytes": 27057
+    },
+    {
+      "mtime_ns": 1795476114999994638,
+      "path": "frontends/hc_odor_dataset/n3/repeat_05/sigma_0.npz",
+      "size_bytes": 18900
+    },
+    {
+      "mtime_ns": 1795478573589160459,
+      "path": "frontends/hc_odor_dataset/n3/repeat_05/sigma_0p2.npz",
+      "size_bytes": 27583
+    },
+    {
+      "mtime_ns": 1795472815651766998,
+      "path": "frontends/hc_odor_dataset/n5/repeat_01/sigma_0.npz",
+      "size_bytes": 18400
+    },
+    {
+      "mtime_ns": 1795475437927361912,
+      "path": "frontends/hc_odor_dataset/n5/repeat_01/sigma_0p2.npz",
+      "size_bytes": 22587
+    },
+    {
+      "mtime_ns": 1795472656417031922,
+      "path": "frontends/hc_odor_dataset/n5/repeat_02/sigma_0.npz",
+      "size_bytes": 18398
+    },
+    {
+      "mtime_ns": 1795475129926130954,
+      "path": "frontends/hc_odor_dataset/n5/repeat_02/sigma_0p2.npz",
+      "size_bytes": 18959
+    },
+    {
+      "mtime_ns": 1795472912116465340,
+      "path": "frontends/hc_odor_dataset/n5/repeat_03/sigma_0.npz",
+      "size_bytes": 18538
+    },
+    {
+      "mtime_ns": 1795475359393305508,
+      "path": "frontends/hc_odor_dataset/n5/repeat_03/sigma_0p2.npz",
+      "size_bytes": 19657
+    },
+    {
+      "mtime_ns": 1795474274508382152,
+      "path": "frontends/hc_odor_dataset/n5/repeat_04/sigma_0.npz",
+      "size_bytes": 18298
+    },
+    {
+      "mtime_ns": 1795476873424282850,
+      "path": "frontends/hc_odor_dataset/n5/repeat_04/sigma_0p2.npz",
+      "size_bytes": 23619
+    },
+    {
+      "mtime_ns": 1795476442909702899,
+      "path": "frontends/hc_odor_dataset/n5/repeat_05/sigma_0.npz",
+      "size_bytes": 18608
+    },
+    {
+      "mtime_ns": 1795478986434904124,
+      "path": "frontends/hc_odor_dataset/n5/repeat_05/sigma_0p2.npz",
+      "size_bytes": 22443
+    },
+    {
+      "mtime_ns": 1795472746410900375,
+      "path": "frontends/hc_odor_dataset/n8/repeat_01/sigma_0.npz",
+      "size_bytes": 18283
+    },
+    {
+      "mtime_ns": 1795475364741452967,
+      "path": "frontends/hc_odor_dataset/n8/repeat_01/sigma_0p2.npz",
+      "size_bytes": 21273
+    },
+    {
+      "mtime_ns": 1795473233132769642,
+      "path": "frontends/hc_odor_dataset/n8/repeat_02/sigma_0.npz",
+      "size_bytes": 18352
+    },
+    {
+      "mtime_ns": 1795475964884978439,
+      "path": "frontends/hc_odor_dataset/n8/repeat_02/sigma_0p2.npz",
+      "size_bytes": 22221
+    },
+    {
+      "mtime_ns": 1795472934503735429,
+      "path": "frontends/hc_odor_dataset/n8/repeat_03/sigma_0.npz",
+      "size_bytes": 18240
+    },
+    {
+      "mtime_ns": 1795475421205048961,
+      "path": "frontends/hc_odor_dataset/n8/repeat_03/sigma_0p2.npz",
+      "size_bytes": 22005
+    },
+    {
+      "mtime_ns": 1795474352697765977,
+      "path": "frontends/hc_odor_dataset/n8/repeat_04/sigma_0.npz",
+      "size_bytes": 18188
+    },
+    {
+      "mtime_ns": 1795476839196291940,
+      "path": "frontends/hc_odor_dataset/n8/repeat_04/sigma_0p2.npz",
+      "size_bytes": 20288
+    },
+    {
+      "mtime_ns": 1795476497209828964,
+      "path": "frontends/hc_odor_dataset/n8/repeat_05/sigma_0.npz",
+      "size_bytes": 18188
+    },
+    {
+      "mtime_ns": 1795479051425694867,
+      "path": "frontends/hc_odor_dataset/n8/repeat_05/sigma_0p2.npz",
+      "size_bytes": 20084
+    },
+    {
+      "mtime_ns": 1795476254719618234,
+      "path": "frontends/uci_drift_concentration/n1/repeat_01/sigma_0.npz",
+      "size_bytes": 91766
+    },
+    {
+      "mtime_ns": 1795477064937064867,
+      "path": "frontends/uci_drift_concentration/n1/repeat_01/sigma_0p2.npz",
+      "size_bytes": 95104
+    },
+    {
+      "mtime_ns": 1795476745354226141,
+      "path": "frontends/uci_drift_concentration/n1/repeat_02/sigma_0.npz",
+      "size_bytes": 91108
+    },
+    {
+      "mtime_ns": 1795477622128022915,
+      "path": "frontends/uci_drift_concentration/n1/repeat_02/sigma_0p2.npz",
+      "size_bytes": 97052
+    },
+    {
+      "mtime_ns": 1795476833221539941,
+      "path": "frontends/uci_drift_concentration/n1/repeat_03/sigma_0.npz",
+      "size_bytes": 91408
+    },
+    {
+      "mtime_ns": 1795477662792779117,
+      "path": "frontends/uci_drift_concentration/n1/repeat_03/sigma_0p2.npz",
+      "size_bytes": 92560
+    },
+    {
+      "mtime_ns": 1795476949756727850,
+      "path": "frontends/uci_drift_concentration/n1/repeat_04/sigma_0.npz",
+      "size_bytes": 91820
+    },
+    {
+      "mtime_ns": 1795477719253461052,
+      "path": "frontends/uci_drift_concentration/n1/repeat_04/sigma_0p2.npz",
+      "size_bytes": 91969
+    },
+    {
+      "mtime_ns": 1795477615408807089,
+      "path": "frontends/uci_drift_concentration/n1/repeat_05/sigma_0.npz",
+      "size_bytes": 90908
+    },
+    {
+      "mtime_ns": 1795478381130188234,
+      "path": "frontends/uci_drift_concentration/n1/repeat_05/sigma_0p2.npz",
+      "size_bytes": 97606
+    },
+    {
+      "mtime_ns": 1795476249804290705,
+      "path": "frontends/uci_drift_concentration/n3/repeat_01/sigma_0.npz",
+      "size_bytes": 71930
+    },
+    {
+      "mtime_ns": 1795477045121393448,
+      "path": "frontends/uci_drift_concentration/n3/repeat_01/sigma_0p2.npz",
+      "size_bytes": 105472
+    },
+    {
+      "mtime_ns": 1795476739177453751,
+      "path": "frontends/uci_drift_concentration/n3/repeat_02/sigma_0.npz",
+      "size_bytes": 72527
+    },
+    {
+      "mtime_ns": 1795477638153637405,
+      "path": "frontends/uci_drift_concentration/n3/repeat_02/sigma_0p2.npz",
+      "size_bytes": 105533
+    },
+    {
+      "mtime_ns": 1795476865323793431,
+      "path": "frontends/uci_drift_concentration/n3/repeat_03/sigma_0.npz",
+      "size_bytes": 72259
+    },
+    {
+      "mtime_ns": 1795477751464160157,
+      "path": "frontends/uci_drift_concentration/n3/repeat_03/sigma_0p2.npz",
+      "size_bytes": 103309
+    },
+    {
+      "mtime_ns": 1795477076607441371,
+      "path": "frontends/uci_drift_concentration/n3/repeat_04/sigma_0.npz",
+      "size_bytes": 72799
+    },
+    {
+      "mtime_ns": 1795477883310266751,
+      "path": "frontends/uci_drift_concentration/n3/repeat_04/sigma_0p2.npz",
+      "size_bytes": 99329
+    },
+    {
+      "mtime_ns": 1795477673530565499,
+      "path": "frontends/uci_drift_concentration/n3/repeat_05/sigma_0.npz",
+      "size_bytes": 72502
+    },
+    {
+      "mtime_ns": 1795478471476469552,
+      "path": "frontends/uci_drift_concentration/n3/repeat_05/sigma_0p2.npz",
+      "size_bytes": 96701
+    },
+    {
+      "mtime_ns": 1795476400185312616,
+      "path": "frontends/uci_drift_concentration/n5/repeat_01/sigma_0.npz",
+      "size_bytes": 42540
+    },
+    {
+      "mtime_ns": 1795477245820914490,
+      "path": "frontends/uci_drift_concentration/n5/repeat_01/sigma_0p2.npz",
+      "size_bytes": 78413
+    },
+    {
+      "mtime_ns": 1795477042507634921,
+      "path": "frontends/uci_drift_concentration/n5/repeat_02/sigma_0.npz",
+      "size_bytes": 42749
+    },
+    {
+      "mtime_ns": 1795478191174713249,
+      "path": "frontends/uci_drift_concentration/n5/repeat_02/sigma_0p2.npz",
+      "size_bytes": 91257
+    },
+    {
+      "mtime_ns": 1795476915458024463,
+      "path": "frontends/uci_drift_concentration/n5/repeat_03/sigma_0.npz",
+      "size_bytes": 42516
+    },
+    {
+      "mtime_ns": 1795477746011792681,
+      "path": "frontends/uci_drift_concentration/n5/repeat_03/sigma_0p2.npz",
+      "size_bytes": 81493
+    },
+    {
+      "mtime_ns": 1795477509175862194,
+      "path": "frontends/uci_drift_concentration/n5/repeat_04/sigma_0.npz",
+      "size_bytes": 42838
+    },
+    {
+      "mtime_ns": 1795478410190269862,
+      "path": "frontends/uci_drift_concentration/n5/repeat_04/sigma_0p2.npz",
+      "size_bytes": 94115
+    },
+    {
+      "mtime_ns": 1795477749206644186,
+      "path": "frontends/uci_drift_concentration/n5/repeat_05/sigma_0.npz",
+      "size_bytes": 42688
+    },
+    {
+      "mtime_ns": 1795478592899743475,
+      "path": "frontends/uci_drift_concentration/n5/repeat_05/sigma_0p2.npz",
+      "size_bytes": 83293
+    },
+    {
+      "mtime_ns": 1795476617512277547,
+      "path": "frontends/uci_drift_concentration/n8/repeat_01/sigma_0.npz",
+      "size_bytes": 52824
+    },
+    {
+      "mtime_ns": 1795477451342084443,
+      "path": "frontends/uci_drift_concentration/n8/repeat_01/sigma_0p2.npz",
+      "size_bytes": 101256
+    },
+    {
+      "mtime_ns": 1795476823877552330,
+      "path": "frontends/uci_drift_concentration/n8/repeat_02/sigma_0.npz",
+      "size_bytes": 53964
+    },
+    {
+      "mtime_ns": 1795477739184712760,
+      "path": "frontends/uci_drift_concentration/n8/repeat_02/sigma_0p2.npz",
+      "size_bytes": 115623
+    },
+    {
+      "mtime_ns": 1795477140752507964,
+      "path": "frontends/uci_drift_concentration/n8/repeat_03/sigma_0.npz",
+      "size_bytes": 53128
+    },
+    {
+      "mtime_ns": 1795478057380947905,
+      "path": "frontends/uci_drift_concentration/n8/repeat_03/sigma_0p2.npz",
+      "size_bytes": 106135
+    },
+    {
+      "mtime_ns": 1795477779819283387,
+      "path": "frontends/uci_drift_concentration/n8/repeat_04/sigma_0.npz",
+      "size_bytes": 53994
+    },
+    {
+      "mtime_ns": 1795478760244459326,
+      "path": "frontends/uci_drift_concentration/n8/repeat_04/sigma_0p2.npz",
+      "size_bytes": 114810
+    },
+    {
+      "mtime_ns": 1795477797160088089,
+      "path": "frontends/uci_drift_concentration/n8/repeat_05/sigma_0.npz",
+      "size_bytes": 53553
+    },
+    {
+      "mtime_ns": 1795478667205543226,
+      "path": "frontends/uci_drift_concentration/n8/repeat_05/sigma_0p2.npz",
+      "size_bytes": 112966
+    },
+    {
+      "mtime_ns": 1795474959551009728,
+      "path": "frontends/uci_gas_drift/n1/repeat_01/sigma_0.npz",
+      "size_bytes": 156851
+    },
+    {
+      "mtime_ns": 1795475875329679526,
+      "path": "frontends/uci_gas_drift/n1/repeat_01/sigma_0p2.npz",
+      "size_bytes": 200323
+    },
+    {
+      "mtime_ns": 1795475399245684410,
+      "path": "frontends/uci_gas_drift/n1/repeat_02/sigma_0.npz",
+      "size_bytes": 155644
+    },
+    {
+      "mtime_ns": 1795476255220365854,
+      "path": "frontends/uci_gas_drift/n1/repeat_02/sigma_0p2.npz",
+      "size_bytes": 203756
+    },
+    {
+      "mtime_ns": 1795475915586913939,
+      "path": "frontends/uci_gas_drift/n1/repeat_03/sigma_0.npz",
+      "size_bytes": 157262
+    },
+    {
+      "mtime_ns": 1795476893170202123,
+      "path": "frontends/uci_gas_drift/n1/repeat_03/sigma_0p2.npz",
+      "size_bytes": 205515
+    },
+    {
+      "mtime_ns": 1795476113868613391,
+      "path": "frontends/uci_gas_drift/n1/repeat_04/sigma_0.npz",
+      "size_bytes": 154716
+    },
+    {
+      "mtime_ns": 1795476953871775260,
+      "path": "frontends/uci_gas_drift/n1/repeat_04/sigma_0p2.npz",
+      "size_bytes": 198317
+    },
+    {
+      "mtime_ns": 1795476243838818474,
+      "path": "frontends/uci_gas_drift/n1/repeat_05/sigma_0.npz",
+      "size_bytes": 156622
+    },
+    {
+      "mtime_ns": 1795477133323419259,
+      "path": "frontends/uci_gas_drift/n1/repeat_05/sigma_0p2.npz",
+      "size_bytes": 201317
+    },
+    {
+      "mtime_ns": 1795475173482375535,
+      "path": "frontends/uci_gas_drift/n3/repeat_01/sigma_0.npz",
+      "size_bytes": 170814
+    },
+    {
+      "mtime_ns": 1795476152753768198,
+      "path": "frontends/uci_gas_drift/n3/repeat_01/sigma_0p2.npz",
+      "size_bytes": 283285
+    },
+    {
+      "mtime_ns": 1795475560518809317,
+      "path": "frontends/uci_gas_drift/n3/repeat_02/sigma_0.npz",
+      "size_bytes": 170096
+    },
+    {
+      "mtime_ns": 1795476555994563359,
+      "path": "frontends/uci_gas_drift/n3/repeat_02/sigma_0p2.npz",
+      "size_bytes": 275300
+    },
+    {
+      "mtime_ns": 1795475970523855961,
+      "path": "frontends/uci_gas_drift/n3/repeat_03/sigma_0.npz",
+      "size_bytes": 170137
+    },
+    {
+      "mtime_ns": 1795476877181942019,
+      "path": "frontends/uci_gas_drift/n3/repeat_03/sigma_0p2.npz",
+      "size_bytes": 275769
+    },
+    {
+      "mtime_ns": 1795476231281589684,
+      "path": "frontends/uci_gas_drift/n3/repeat_04/sigma_0.npz",
+      "size_bytes": 167893
+    },
+    {
+      "mtime_ns": 1795477157441013634,
+      "path": "frontends/uci_gas_drift/n3/repeat_04/sigma_0p2.npz",
+      "size_bytes": 261662
+    },
+    {
+      "mtime_ns": 1795476301657362527,
+      "path": "frontends/uci_gas_drift/n3/repeat_05/sigma_0.npz",
+      "size_bytes": 170355
+    },
+    {
+      "mtime_ns": 1795477210796747599,
+      "path": "frontends/uci_gas_drift/n3/repeat_05/sigma_0p2.npz",
+      "size_bytes": 266919
+    },
+    {
+      "mtime_ns": 1795475172694377265,
+      "path": "frontends/uci_gas_drift/n5/repeat_01/sigma_0.npz",
+      "size_bytes": 178285
+    },
+    {
+      "mtime_ns": 1795476077354581958,
+      "path": "frontends/uci_gas_drift/n5/repeat_01/sigma_0p2.npz",
+      "size_bytes": 286000
+    },
+    {
+      "mtime_ns": 1795475688354121921,
+      "path": "frontends/uci_gas_drift/n5/repeat_02/sigma_0.npz",
+      "size_bytes": 177106
+    },
+    {
+      "mtime_ns": 1795476734124945639,
+      "path": "frontends/uci_gas_drift/n5/repeat_02/sigma_0p2.npz",
+      "size_bytes": 293772
+    },
+    {
+      "mtime_ns": 1795476051052181655,
+      "path": "frontends/uci_gas_drift/n5/repeat_03/sigma_0.npz",
+      "size_bytes": 177206
+    },
+    {
+      "mtime_ns": 1795476952390853560,
+      "path": "frontends/uci_gas_drift/n5/repeat_03/sigma_0p2.npz",
+      "size_bytes": 280428
+    },
+    {
+      "mtime_ns": 1795476190471637485,
+      "path": "frontends/uci_gas_drift/n5/repeat_04/sigma_0.npz",
+      "size_bytes": 175376
+    },
+    {
+      "mtime_ns": 1795477085970193089,
+      "path": "frontends/uci_gas_drift/n5/repeat_04/sigma_0p2.npz",
+      "size_bytes": 256804
+    },
+    {
+      "mtime_ns": 1795476347604201652,
+      "path": "frontends/uci_gas_drift/n5/repeat_05/sigma_0.npz",
+      "size_bytes": 177485
+    },
+    {
+      "mtime_ns": 1795477293626478078,
+      "path": "frontends/uci_gas_drift/n5/repeat_05/sigma_0p2.npz",
+      "size_bytes": 289578
+    },
+    {
+      "mtime_ns": 1795475228699281318,
+      "path": "frontends/uci_gas_drift/n8/repeat_01/sigma_0.npz",
+      "size_bytes": 308084
+    },
+    {
+      "mtime_ns": 1795476157553907400,
+      "path": "frontends/uci_gas_drift/n8/repeat_01/sigma_0p2.npz",
+      "size_bytes": 409893
+    },
+    {
+      "mtime_ns": 1795475857696740082,
+      "path": "frontends/uci_gas_drift/n8/repeat_02/sigma_0.npz",
+      "size_bytes": 310607
+    },
+    {
+      "mtime_ns": 1795476806922314441,
+      "path": "frontends/uci_gas_drift/n8/repeat_02/sigma_0p2.npz",
+      "size_bytes": 429877
+    },
+    {
+      "mtime_ns": 1795476230572203442,
+      "path": "frontends/uci_gas_drift/n8/repeat_03/sigma_0.npz",
+      "size_bytes": 310934
+    },
+    {
+      "mtime_ns": 1795477277304479434,
+      "path": "frontends/uci_gas_drift/n8/repeat_03/sigma_0p2.npz",
+      "size_bytes": 394229
+    },
+    {
+      "mtime_ns": 1795476337765165320,
+      "path": "frontends/uci_gas_drift/n8/repeat_04/sigma_0.npz",
+      "size_bytes": 312839
+    },
+    {
+      "mtime_ns": 1795477337651859803,
+      "path": "frontends/uci_gas_drift/n8/repeat_04/sigma_0p2.npz",
+      "size_bytes": 405936
+    },
+    {
+      "mtime_ns": 1795476333715989094,
+      "path": "frontends/uci_gas_drift/n8/repeat_05/sigma_0.npz",
+      "size_bytes": 312665
+    },
+    {
+      "mtime_ns": 1795477274858504833,
+      "path": "frontends/uci_gas_drift/n8/repeat_05/sigma_0p2.npz",
+      "size_bytes": 416851
+    },
+    {
+      "mtime_ns": 1795470161736139503,
+      "path": "sources/hc_odor_dataset/repeat_01.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795470161790333121,
+      "path": "sources/hc_odor_dataset/repeat_01.npz",
+      "size_bytes": 7736
+    },
+    {
+      "mtime_ns": 1795470161973670507,
+      "path": "sources/hc_odor_dataset/repeat_02.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795470162000162002,
+      "path": "sources/hc_odor_dataset/repeat_02.npz",
+      "size_bytes": 7736
+    },
+    {
+      "mtime_ns": 1795470463481877898,
+      "path": "sources/hc_odor_dataset/repeat_03.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795470463536413934,
+      "path": "sources/hc_odor_dataset/repeat_03.npz",
+      "size_bytes": 7733
+    },
+    {
+      "mtime_ns": 1795470825126541974,
+      "path": "sources/hc_odor_dataset/repeat_04.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795470825156411826,
+      "path": "sources/hc_odor_dataset/repeat_04.npz",
+      "size_bytes": 7734
+    },
+    {
+      "mtime_ns": 1795471954504460702,
+      "path": "sources/hc_odor_dataset/repeat_05.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795471954587852610,
+      "path": "sources/hc_odor_dataset/repeat_05.npz",
+      "size_bytes": 7737
+    },
+    {
+      "mtime_ns": 1795475451677956457,
+      "path": "sources/uci_drift_concentration/repeat_01.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795475452482298455,
+      "path": "sources/uci_drift_concentration/repeat_01.npz",
+      "size_bytes": 54715
+    },
+    {
+      "mtime_ns": 1795475843599110656,
+      "path": "sources/uci_drift_concentration/repeat_02.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795475844316868151,
+      "path": "sources/uci_drift_concentration/repeat_02.npz",
+      "size_bytes": 54753
+    },
+    {
+      "mtime_ns": 1795475994236944301,
+      "path": "sources/uci_drift_concentration/repeat_03.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795475995033642433,
+      "path": "sources/uci_drift_concentration/repeat_03.npz",
+      "size_bytes": 54712
+    },
+    {
+      "mtime_ns": 1795476188231576747,
+      "path": "sources/uci_drift_concentration/repeat_04.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795476189102566562,
+      "path": "sources/uci_drift_concentration/repeat_04.npz",
+      "size_bytes": 54764
+    },
+    {
+      "mtime_ns": 1795476821252285955,
+      "path": "sources/uci_drift_concentration/repeat_05.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795476821886250509,
+      "path": "sources/uci_drift_concentration/repeat_05.npz",
+      "size_bytes": 54734
+    },
+    {
+      "mtime_ns": 1795474040686406291,
+      "path": "sources/uci_gas_drift/repeat_01.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795474041416321099,
+      "path": "sources/uci_gas_drift/repeat_01.npz",
+      "size_bytes": 54881
+    },
+    {
+      "mtime_ns": 1795474542118883640,
+      "path": "sources/uci_gas_drift/repeat_02.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795474542750305120,
+      "path": "sources/uci_gas_drift/repeat_02.npz",
+      "size_bytes": 54933
+    },
+    {
+      "mtime_ns": 1795474938857587579,
+      "path": "sources/uci_gas_drift/repeat_03.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795474939579984579,
+      "path": "sources/uci_gas_drift/repeat_03.npz",
+      "size_bytes": 54817
+    },
+    {
+      "mtime_ns": 1795475271068596221,
+      "path": "sources/uci_gas_drift/repeat_04.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795475271686491478,
+      "path": "sources/uci_gas_drift/repeat_04.npz",
+      "size_bytes": 54795
+    },
+    {
+      "mtime_ns": 1795475361218891885,
+      "path": "sources/uci_gas_drift/repeat_05.lock",
+      "size_bytes": 0
+    },
+    {
+      "mtime_ns": 1795475362001924883,
+      "path": "sources/uci_gas_drift/repeat_05.npz",
+      "size_bytes": 54898
+    },
+    {
+      "mtime_ns": 1795479082418220402,
+      "path": "tables/figure7_subnet_count_mean_std.csv",
+      "size_bytes": 3184
+    },
+    {
+      "mtime_ns": 1795479082414339535,
+      "path": "tables/figure7_subnet_count_results.csv",
+      "size_bytes": 29775
+    }
+  ],
+  "schema": "model_release_notebook_complete_v1"
+}

@@ -1,0 +1,635 @@
+{
+  "configuration": {
+    "configs": {
+      "figure7": {
+        "content": {
+          "datasets": [
+            "hc_odor_dataset",
+            "uci_gas_drift",
+            "uci_drift_concentration"
+          ],
+          "gain_factors_relative_to_5_over_N": {
+            "hc_odor_dataset": {
+              "1": 1.25,
+              "3": 1.0,
+              "5": 0.75,
+              "8": 0.75
+            },
+            "uci_drift_concentration": {
+              "1": 0.75,
+              "3": 1.5,
+              "5": 0.5,
+              "8": 0.5
+            },
+            "uci_gas_drift": {
+              "1": 1.25,
+              "3": 1.0,
+              "5": 0.5,
+              "8": 0.75
+            }
+          },
+          "implementation_perturbation": {
+            "fields_by_resource": {
+              "cd_branch_synapse": [
+                "cd_branch_a_input_pA",
+                "cd_branch_b_input_pA"
+              ],
+              "cd_neuron": [
+                "cd_threshold_v"
+              ],
+              "input_to_rda_synapse": [
+                "input_accumulator_increment"
+              ],
+              "rda_neuron": [
+                "rda_threshold_v"
+              ]
+            },
+            "kind": "hardware_local_multiplicative_gaussian",
+            "repetition_seed_source": "formal_poisson_seed_library.json master seed",
+            "sigma": 0.2,
+            "subnet_count_and_delay_lines_are_not_perturbed": true
+          },
+          "input_protocol": {
+            "chunk_size": 16,
+            "frontend_duration_ms": 1800.0,
+            "poisson_seed_library": "config/formal_poisson_seed_library.json",
+            "readout_window_ms": [
+              0.0,
+              1800.0
+            ],
+            "same_poisson_streams_across_subnet_conditions": true,
+            "source": "repository-local raw datasets and formal repetition splits"
+          },
+          "outputs": {
+            "figure": "figures/figure7_rtp_subnet_count.png",
+            "frontend_archives": "frontends/{dataset}/n{N}/repeat_{rep}/sigma_{sigma}.npz",
+            "readout_summary": "tables/figure7_subnet_count_results.csv",
+            "root": "results/full_model_release/<RUN_TAG>/figure7_subnet_count"
+          },
+          "perturbation_levels": [
+            0.0,
+            0.2
+          ],
+          "readout": {
+            "evaluation": "held-out test split for 0% and 20% perturbation",
+            "features": "raw CD spike counts",
+            "fit_data": "unperturbed train split",
+            "model_seed": 20260730,
+            "model_selection": "unperturbed validation split",
+            "random_forest": {
+              "max_depth": [
+                null,
+                8,
+                16
+              ],
+              "max_features": [
+                "sqrt",
+                0.5
+              ],
+              "min_samples_leaf": [
+                1,
+                2
+              ],
+              "n_estimators": 300,
+              "n_jobs": 4
+            },
+            "rbf_svm": {
+              "c_values": [
+                0.1,
+                1.0,
+                3.0,
+                10.0,
+                30.0,
+                100.0
+              ],
+              "gamma_values": [
+                "scale",
+                "auto",
+                0.001,
+                0.01,
+                0.1,
+                1.0
+              ],
+              "standardize_from_train": true
+            },
+            "summaries": "mean and sample standard deviation across five repetitions"
+          },
+          "repetitions": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "rtp_base_parameters": {
+            "hc_odor_dataset": {
+              "parameter_provenance": "Selected main-experiment n_subnets=5 working point: config52.",
+              "parameters": {
+                "capacitance_fF": 99.956,
+                "cd_activation_exponent": 1.0,
+                "cd_activation_max": 1.0,
+                "cd_activation_scale_v": 1.0,
+                "cd_activation_threshold": 0.0,
+                "cd_branch_conductance_pA_per_v": 30.0,
+                "cd_branch_input_pA": 30.0,
+                "cd_branch_tau_ms": 2.7,
+                "cd_overlap_gain_pA": 50.0,
+                "cd_overlap_max_pA": 80.0,
+                "cd_refractory_ms": 10.0,
+                "cd_smooth_tau_ms": 6.75,
+                "cd_soma_conductance_pA_per_v": 11.0,
+                "cd_threshold_v": 1.0,
+                "delay_max_ms": 20.0,
+                "delay_min_ms": -20.0,
+                "delay_step_ms": 2.0,
+                "dt_ms": 0.1,
+                "duration_ms": 1800.0,
+                "input_accumulator_increment": 1.0,
+                "n_subnets": 5,
+                "pair_strides": [
+                  1,
+                  2
+                ],
+                "rda_tau_ms": 20.0,
+                "rda_threshold_v": -0.05,
+                "rda_to_reset_pA": 0.27,
+                "reset_bias_pA": 0.2,
+                "reset_depth_epsilon": 1e-09,
+                "reset_depth_scale_v": 200.0,
+                "reset_tau_ms": 3.0,
+                "reset_threshold_v": 1.0
+              },
+              "working_point": "config52"
+            },
+            "uci_drift_concentration": {
+              "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task062.",
+              "parameters": {
+                "capacitance_fF": 99.956,
+                "cd_activation_exponent": 2.0,
+                "cd_activation_max": 1.0,
+                "cd_activation_scale_v": 1.0,
+                "cd_activation_threshold": 0.05,
+                "cd_branch_conductance_pA_per_v": 25.0,
+                "cd_branch_input_pA": 21.0,
+                "cd_branch_tau_ms": 2.7,
+                "cd_overlap_gain_pA": 500.0,
+                "cd_overlap_max_pA": 240.0,
+                "cd_refractory_ms": 10.0,
+                "cd_smooth_tau_ms": 3.375,
+                "cd_soma_conductance_pA_per_v": 11.0,
+                "cd_threshold_v": 0.4,
+                "delay_max_ms": 8.0,
+                "delay_min_ms": -8.0,
+                "delay_step_ms": 2.0,
+                "dt_ms": 0.1,
+                "duration_ms": 1800.0,
+                "input_accumulator_increment": 1.0,
+                "n_subnets": 5,
+                "pair_strides": [
+                  1,
+                  4
+                ],
+                "rda_tau_ms": 20.0,
+                "rda_threshold_v": -0.05,
+                "rda_to_reset_pA": 0.18,
+                "reset_bias_pA": 0.34,
+                "reset_depth_epsilon": 1e-09,
+                "reset_depth_scale_v": 200.0,
+                "reset_tau_ms": 3.0,
+                "reset_threshold_v": 1.0
+              },
+              "working_point": "task062"
+            },
+            "uci_gas_drift": {
+              "parameter_provenance": "Selected main-experiment n_subnets=5 working point: task045.",
+              "parameters": {
+                "capacitance_fF": 99.956,
+                "cd_activation_exponent": 2.0,
+                "cd_activation_max": 1.0,
+                "cd_activation_scale_v": 1.0,
+                "cd_activation_threshold": 0.05,
+                "cd_branch_conductance_pA_per_v": 25.0,
+                "cd_branch_input_pA": 28.0,
+                "cd_branch_tau_ms": 2.7,
+                "cd_overlap_gain_pA": 500.0,
+                "cd_overlap_max_pA": 240.0,
+                "cd_refractory_ms": 10.0,
+                "cd_smooth_tau_ms": 3.375,
+                "cd_soma_conductance_pA_per_v": 11.0,
+                "cd_threshold_v": 0.4,
+                "delay_max_ms": 24.0,
+                "delay_min_ms": -24.0,
+                "delay_step_ms": 2.0,
+                "dt_ms": 0.1,
+                "duration_ms": 1800.0,
+                "input_accumulator_increment": 1.0,
+                "n_subnets": 5,
+                "pair_strides": [
+                  1,
+                  4
+                ],
+                "rda_tau_ms": 20.0,
+                "rda_threshold_v": -0.05,
+                "rda_to_reset_pA": 0.22,
+                "reset_bias_pA": 0.34,
+                "reset_depth_epsilon": 1e-09,
+                "reset_depth_scale_v": 200.0,
+                "reset_tau_ms": 3.0,
+                "reset_threshold_v": 1.0
+              },
+              "working_point": "task045"
+            }
+          },
+          "schema": "rtp_subnet_count_figure7_v3",
+          "subnet_counts": [
+            1,
+            3,
+            5,
+            8
+          ],
+          "working_point_rule": "cd_branch_input_pA = formal_n5_cd_branch_input_pA * (5 / N) * dataset_and_N_gain_factor"
+        },
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/config/figure7_configs.json",
+        "sha256": "4e983b9fec9ffdb787ae8df26ca36ecade1b9d28387be548e1c304e260946596"
+      },
+      "poisson_seed_library": {
+        "content": {
+          "derivation": {
+            "bit_generator": "PCG64",
+            "channel_rule": "One stream generates the [channel, time] raster in fixed channel order.",
+            "generator": "numpy.random.SeedSequence(entropy=master_seed, spawn_key=stream_key) feeding PCG64",
+            "hc_stream_key": [
+              "0",
+              "subset_id",
+              "label_index",
+              "trial_index",
+              "subnet_index"
+            ],
+            "sensor_dataset_ids": {
+              "uci_drift_concentration": 2,
+              "uci_gas_drift": 1
+            },
+            "sensor_stream_key": [
+              "sensor_dataset_id",
+              "raw_row_id",
+              "subnet_index"
+            ]
+          },
+          "master_seeds": [
+            3244640537,
+            580181347,
+            1959552130,
+            1042716632,
+            1379478681
+          ],
+          "schema": "formal_poisson_seed_library_v1"
+        },
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/config/formal_poisson_seed_library.json",
+        "sha256": "43411aa1919a5288fa1b5d152761432f8cfc76927697010c71f359d50d5e8a54"
+      },
+      "rtp_frontend": {
+        "content": {
+          "datasets": {
+            "hc_odor_dataset": {
+              "large": {
+                "n_subnets": 5,
+                "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.65 pA. Delay grid inherited unchanged from the canonical large configuration.",
+                "parameters": {
+                  "capacitance_fF": 99.956,
+                  "cd_activation_exponent": 1.0,
+                  "cd_activation_max": 1.0,
+                  "cd_activation_scale_v": 1.0,
+                  "cd_activation_threshold": 0.0,
+                  "cd_branch_conductance_pA_per_v": 30.0,
+                  "cd_branch_input_pA": 30.0,
+                  "cd_branch_tau_ms": 2.7,
+                  "cd_overlap_gain_pA": 25.0,
+                  "cd_overlap_max_pA": 20.0,
+                  "cd_refractory_ms": 10.0,
+                  "cd_smooth_tau_ms": 6.75,
+                  "cd_soma_conductance_pA_per_v": 11.0,
+                  "cd_threshold_v": 0.75,
+                  "delay_max_ms": 20.0,
+                  "delay_min_ms": -20.0,
+                  "delay_step_ms": 1.0,
+                  "dt_ms": 0.1,
+                  "duration_ms": 1000.0,
+                  "input_accumulator_increment": 1.0,
+                  "n_subnets": 5,
+                  "pair_strides": [
+                    1,
+                    2
+                  ],
+                  "rda_tau_ms": 20.0,
+                  "rda_threshold_v": -0.05,
+                  "rda_to_reset_pA": 0.27,
+                  "reset_bias_pA": 0.65,
+                  "reset_depth_epsilon": 1e-09,
+                  "reset_depth_scale_v": 200.0,
+                  "reset_tau_ms": 3.0,
+                  "reset_threshold_v": 1.0
+                },
+                "working_point": "config52"
+              },
+              "small": {
+                "n_subnets": 5,
+                "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.65 pA. Delay grid inherited unchanged from the canonical small configuration.",
+                "parameters": {
+                  "capacitance_fF": 99.956,
+                  "cd_activation_exponent": 1.0,
+                  "cd_activation_max": 1.0,
+                  "cd_activation_scale_v": 1.0,
+                  "cd_activation_threshold": 0.0,
+                  "cd_branch_conductance_pA_per_v": 30.0,
+                  "cd_branch_input_pA": 30.0,
+                  "cd_branch_tau_ms": 2.7,
+                  "cd_overlap_gain_pA": 25.0,
+                  "cd_overlap_max_pA": 20.0,
+                  "cd_refractory_ms": 10.0,
+                  "cd_smooth_tau_ms": 6.75,
+                  "cd_soma_conductance_pA_per_v": 11.0,
+                  "cd_threshold_v": 0.75,
+                  "delay_max_ms": 20.0,
+                  "delay_min_ms": -20.0,
+                  "delay_step_ms": 2.0,
+                  "dt_ms": 0.1,
+                  "duration_ms": 1000.0,
+                  "input_accumulator_increment": 1.0,
+                  "n_subnets": 5,
+                  "pair_strides": [
+                    1,
+                    2
+                  ],
+                  "rda_tau_ms": 20.0,
+                  "rda_threshold_v": -0.05,
+                  "rda_to_reset_pA": 0.27,
+                  "reset_bias_pA": 0.65,
+                  "reset_depth_epsilon": 1e-09,
+                  "reset_depth_scale_v": 200.0,
+                  "reset_tau_ms": 3.0,
+                  "reset_threshold_v": 1.0
+                },
+                "working_point": "config52"
+              }
+            },
+            "uci_drift_concentration": {
+              "large": {
+                "n_subnets": 5,
+                "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.34 pA. Delay grid inherited unchanged from the canonical large configuration.",
+                "parameters": {
+                  "capacitance_fF": 99.956,
+                  "cd_activation_exponent": 2.0,
+                  "cd_activation_max": 1.0,
+                  "cd_activation_scale_v": 1.0,
+                  "cd_activation_threshold": 0.05,
+                  "cd_branch_conductance_pA_per_v": 25.0,
+                  "cd_branch_input_pA": 21.0,
+                  "cd_branch_tau_ms": 2.7,
+                  "cd_overlap_gain_pA": 500.0,
+                  "cd_overlap_max_pA": 240.0,
+                  "cd_refractory_ms": 10.0,
+                  "cd_smooth_tau_ms": 3.375,
+                  "cd_soma_conductance_pA_per_v": 11.0,
+                  "cd_threshold_v": 1.8,
+                  "delay_max_ms": 10.5,
+                  "delay_min_ms": -10.5,
+                  "delay_step_ms": 1.0,
+                  "dt_ms": 0.1,
+                  "duration_ms": 1000.0,
+                  "input_accumulator_increment": 1.0,
+                  "n_subnets": 5,
+                  "pair_strides": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15
+                  ],
+                  "rda_tau_ms": 20.0,
+                  "rda_threshold_v": -0.05,
+                  "rda_to_reset_pA": 0.18,
+                  "reset_bias_pA": 0.34,
+                  "reset_depth_epsilon": 1e-09,
+                  "reset_depth_scale_v": 200.0,
+                  "reset_tau_ms": 3.0,
+                  "reset_threshold_v": 1.0
+                },
+                "working_point": "task062"
+              },
+              "small": {
+                "n_subnets": 5,
+                "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.34 pA. Delay grid inherited unchanged from the canonical small configuration.",
+                "parameters": {
+                  "capacitance_fF": 99.956,
+                  "cd_activation_exponent": 2.0,
+                  "cd_activation_max": 1.0,
+                  "cd_activation_scale_v": 1.0,
+                  "cd_activation_threshold": 0.05,
+                  "cd_branch_conductance_pA_per_v": 25.0,
+                  "cd_branch_input_pA": 21.0,
+                  "cd_branch_tau_ms": 2.7,
+                  "cd_overlap_gain_pA": 500.0,
+                  "cd_overlap_max_pA": 240.0,
+                  "cd_refractory_ms": 10.0,
+                  "cd_smooth_tau_ms": 3.375,
+                  "cd_soma_conductance_pA_per_v": 11.0,
+                  "cd_threshold_v": 1.8,
+                  "delay_max_ms": 8.0,
+                  "delay_min_ms": -8.0,
+                  "delay_step_ms": 2.0,
+                  "dt_ms": 0.1,
+                  "duration_ms": 1000.0,
+                  "input_accumulator_increment": 1.0,
+                  "n_subnets": 5,
+                  "pair_strides": [
+                    1,
+                    4
+                  ],
+                  "rda_tau_ms": 20.0,
+                  "rda_threshold_v": -0.05,
+                  "rda_to_reset_pA": 0.18,
+                  "reset_bias_pA": 0.34,
+                  "reset_depth_epsilon": 1e-09,
+                  "reset_depth_scale_v": 200.0,
+                  "reset_tau_ms": 3.0,
+                  "reset_threshold_v": 1.0
+                },
+                "working_point": "task062"
+              }
+            },
+            "uci_gas_drift": {
+              "large": {
+                "n_subnets": 5,
+                "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.34 pA. Delay grid inherited unchanged from the canonical large configuration.",
+                "parameters": {
+                  "capacitance_fF": 99.956,
+                  "cd_activation_exponent": 2.0,
+                  "cd_activation_max": 1.0,
+                  "cd_activation_scale_v": 1.0,
+                  "cd_activation_threshold": 0.05,
+                  "cd_branch_conductance_pA_per_v": 25.0,
+                  "cd_branch_input_pA": 21.0,
+                  "cd_branch_tau_ms": 2.7,
+                  "cd_overlap_gain_pA": 90.0,
+                  "cd_overlap_max_pA": 60.0,
+                  "cd_refractory_ms": 10.0,
+                  "cd_smooth_tau_ms": 3.375,
+                  "cd_soma_conductance_pA_per_v": 11.0,
+                  "cd_threshold_v": 0.6,
+                  "delay_max_ms": 24.5,
+                  "delay_min_ms": -24.5,
+                  "delay_step_ms": 1.0,
+                  "dt_ms": 0.1,
+                  "duration_ms": 1000.0,
+                  "input_accumulator_increment": 1.0,
+                  "n_subnets": 5,
+                  "pair_strides": [
+                    1,
+                    2,
+                    3,
+                    4,
+                    5,
+                    6,
+                    7,
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    13,
+                    14,
+                    15
+                  ],
+                  "rda_tau_ms": 20.0,
+                  "rda_threshold_v": -0.05,
+                  "rda_to_reset_pA": 0.22,
+                  "reset_bias_pA": 0.34,
+                  "reset_depth_epsilon": 1e-09,
+                  "reset_depth_scale_v": 200.0,
+                  "reset_tau_ms": 3.0,
+                  "reset_threshold_v": 1.0
+                },
+                "working_point": "task045"
+              },
+              "small": {
+                "n_subnets": 5,
+                "parameter_provenance": "Tuning candidate from the 1 s RTP / 500 ms raw-raster associative sweep; repeat-01 validation with fixed associative learning_rate=0.03 and weight_decay=0.01; selected shared reset bias=0.34 pA. Delay grid inherited unchanged from the canonical small configuration.",
+                "parameters": {
+                  "capacitance_fF": 99.956,
+                  "cd_activation_exponent": 2.0,
+                  "cd_activation_max": 1.0,
+                  "cd_activation_scale_v": 1.0,
+                  "cd_activation_threshold": 0.05,
+                  "cd_branch_conductance_pA_per_v": 25.0,
+                  "cd_branch_input_pA": 21.0,
+                  "cd_branch_tau_ms": 2.7,
+                  "cd_overlap_gain_pA": 90.0,
+                  "cd_overlap_max_pA": 60.0,
+                  "cd_refractory_ms": 10.0,
+                  "cd_smooth_tau_ms": 3.375,
+                  "cd_soma_conductance_pA_per_v": 11.0,
+                  "cd_threshold_v": 0.6,
+                  "delay_max_ms": 24.0,
+                  "delay_min_ms": -24.0,
+                  "delay_step_ms": 2.0,
+                  "dt_ms": 0.1,
+                  "duration_ms": 1000.0,
+                  "input_accumulator_increment": 1.0,
+                  "n_subnets": 5,
+                  "pair_strides": [
+                    1,
+                    4
+                  ],
+                  "rda_tau_ms": 20.0,
+                  "rda_threshold_v": -0.05,
+                  "rda_to_reset_pA": 0.22,
+                  "reset_bias_pA": 0.34,
+                  "reset_depth_epsilon": 1e-09,
+                  "reset_depth_scale_v": 200.0,
+                  "reset_tau_ms": 3.0,
+                  "reset_threshold_v": 1.0
+                },
+                "working_point": "task045"
+              }
+            }
+          },
+          "experiment": "main_subnet_5_1s_tail500_raw_raster_associative_lr0p03_wd0p01",
+          "readout_window_ms": [
+            500.0,
+            1000.0
+          ],
+          "schema": "rtp_frontend_configs_v2",
+          "variant_rule": "small and large share the selected main-experiment neuron parameters; only pair_strides and the delay grid bounds/step differ.",
+          "variants": [
+            "small",
+            "large"
+          ]
+        },
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/config/rtp_frontend_configs.json",
+        "sha256": "4077b5ff44f3458892cf1c71b6099524fdee0876f6f7da1ff6cc260f4fc6707e"
+      }
+    },
+    "experiment": "figure7_subnet_count",
+    "include_inputs_in_identity": true,
+    "inputs": [
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/hc_odor_dataset/repeat_01.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/hc_odor_dataset/repeat_02.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/hc_odor_dataset/repeat_03.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/hc_odor_dataset/repeat_04.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/hc_odor_dataset/repeat_05.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_drift_concentration/repeat_01.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_drift_concentration/repeat_02.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_drift_concentration/repeat_03.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_drift_concentration/repeat_04.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_drift_concentration/repeat_05.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_gas_drift/repeat_01.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_gas_drift/repeat_02.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_gas_drift/repeat_03.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_gas_drift/repeat_04.npz"
+      },
+      {
+        "path": "/vast.mnt/home/20244579/RTP_Modeling/model_release/results/prepared_sources/formal_static_v1/uci_gas_drift/repeat_05.npz"
+      }
+    ],
+    "parameters": {},
+    "schema": "model_release_notebook_run_v1"
+  },
+  "fingerprint": "5765054d37f3d9eabf5ce914180fba7d840f11e09fb286f3d982e46d27c0a278"
+}

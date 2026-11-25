@@ -33,12 +33,20 @@ def main() -> None:
         "__name__": "__main__", "__file__": str(NOTEBOOK),
         "importlib": importlib,
     }
-    associative_setup_cells = {1, 3, 5, 7, 16}
+    # Cell 19 performs the current Table III associative fit. Cell 16 is the
+    # separate Table IV activity analysis, so provide its one shared window
+    # value directly instead of executing that unrelated analysis.
+    associative_setup_cells = {1, 3, 5, 7, 19}
     for index, cell in enumerate(cells):
         if args.associative_only and index not in associative_setup_cells:
             continue
         if cell["cell_type"] != "code" or not cell["source"]:
             continue
+        if args.associative_only and index == 19:
+            from rtp_release.readout_window import load_rtp_readout_window
+            namespace["rtp_readout_window_ms"] = load_rtp_readout_window(
+                ROOT / "config" / "rtp_frontend_configs.json",
+            )
         print(f"04 evaluation: cell {index} starting", flush=True)
         code = "".join(cell["source"])
         exec(compile(code, f"{NOTEBOOK}:cell_{index}", "exec"), namespace)

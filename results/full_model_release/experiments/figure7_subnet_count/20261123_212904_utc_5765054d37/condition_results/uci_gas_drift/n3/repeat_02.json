@@ -1,0 +1,98 @@
+{
+  "schema": "figure7_condition_result_v1",
+  "fingerprint": {
+    "dataset": "uci_gas_drift",
+    "repetition": 2,
+    "n_subnets": 3,
+    "archive_sha256": {
+      "0.0": "3a813fbe27bed7d4d770a8e97fd6616d934ac77eb26a9af263311c2723d9eb26",
+      "0.2": "01707df68ef084f6c1edfd4f2965a730e9e860d7a1f984cb70315673786db7f6"
+    },
+    "readout": {
+      "features": "raw CD spike counts",
+      "fit_data": "unperturbed train split",
+      "model_selection": "unperturbed validation split",
+      "evaluation": "held-out test split for 0% and 20% perturbation",
+      "summaries": "mean and sample standard deviation across five repetitions",
+      "random_forest": {
+        "n_estimators": 300,
+        "n_jobs": 4,
+        "max_features": [
+          "sqrt",
+          0.5
+        ],
+        "min_samples_leaf": [
+          1,
+          2
+        ],
+        "max_depth": [
+          null,
+          8,
+          16
+        ]
+      },
+      "rbf_svm": {
+        "c_values": [
+          0.1,
+          1.0,
+          3.0,
+          10.0,
+          30.0,
+          100.0
+        ],
+        "gamma_values": [
+          "scale",
+          "auto",
+          0.001,
+          0.01,
+          0.1,
+          1.0
+        ],
+        "standardize_from_train": true
+      },
+      "model_seed": 20260730
+    }
+  },
+  "rows": [
+    {
+      "dataset": "uci_gas_drift",
+      "repetition": 2,
+      "n_subnets": 3,
+      "readout": "RF",
+      "sigma": 0.0,
+      "accuracy": 0.9166666666666666,
+      "validation_accuracy": 0.9166666666666666,
+      "selected_parameters": "{\"max_depth\": 16, \"max_features\": \"sqrt\", \"min_samples_leaf\": 1, \"n_estimators\": 300}"
+    },
+    {
+      "dataset": "uci_gas_drift",
+      "repetition": 2,
+      "n_subnets": 3,
+      "readout": "RF",
+      "sigma": 0.2,
+      "accuracy": 0.5666666666666667,
+      "validation_accuracy": 0.9166666666666666,
+      "selected_parameters": "{\"max_depth\": 16, \"max_features\": \"sqrt\", \"min_samples_leaf\": 1, \"n_estimators\": 300}"
+    },
+    {
+      "dataset": "uci_gas_drift",
+      "repetition": 2,
+      "n_subnets": 3,
+      "readout": "RBF-SVM",
+      "sigma": 0.0,
+      "accuracy": 0.96,
+      "validation_accuracy": 0.9433333333333334,
+      "selected_parameters": "{\"C\": 30.0, \"gamma\": \"scale\"}"
+    },
+    {
+      "dataset": "uci_gas_drift",
+      "repetition": 2,
+      "n_subnets": 3,
+      "readout": "RBF-SVM",
+      "sigma": 0.2,
+      "accuracy": 0.16666666666666666,
+      "validation_accuracy": 0.9433333333333334,
+      "selected_parameters": "{\"C\": 30.0, \"gamma\": \"scale\"}"
+    }
+  ]
+}
