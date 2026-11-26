@@ -89,6 +89,33 @@ its ML, notebook, and simulation dependencies:
 python -m pip install -e '.[ml,notebook,simulation]'
 ```
 
+If editable installation fails while checking `build_editable`, before any
+project files are loaded, and the traceback ends with an
+`AssertionError` mentioning `distutils/core.py`, this is a conflict between
+the active Python environment and setuptools' distutils shim. On macOS or
+Linux, retry that command with setuptools' stdlib distutils compatibility
+mode enabled for this invocation:
+
+```bash
+SETUPTOOLS_USE_DISTUTILS=stdlib python -m pip install -e '.[ml,notebook,simulation]'
+```
+
+On PowerShell, use:
+
+```powershell
+$env:SETUPTOOLS_USE_DISTUTILS = 'stdlib'
+python -m pip install -e '.[ml,notebook,simulation]'
+Remove-Item Env:SETUPTOOLS_USE_DISTUTILS
+```
+
+The message `pip_system_certs: ERROR: truststore not available` can also be
+printed by a `pip-system-certs` installation in the Python environment. It is
+not emitted by this project; the `distutils/core.py` assertion is the failure
+that stops the editable build. If the retry still fails, create a fresh virtual
+environment with the intended Python interpreter and install from there. Keep
+any organization-specific certificate configuration required for package
+downloads.
+
 ## Run with Jupyter
 
 Open the notebooks from the repository root. For the static-dataset experiments,
