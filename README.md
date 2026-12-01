@@ -91,6 +91,7 @@ Then install the project and its ML, notebook, and simulation dependencies:
 
 ```bash
 python -m pip install -e '.[ml,notebook,simulation]'
+python -m ipykernel install --user --name RTPenv 
 ```
 
 If editable installation fails while checking `build_editable`, before any
