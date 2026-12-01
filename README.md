@@ -123,7 +123,7 @@ downloads.
 
 ## Run with Jupyter
 
-Open the notebooks from the repository root. For the static-dataset experiments,
+Open the notebooks from the repository root. Don't forget to select the environment's kernel (`RTPenv` in the example above). For the static-dataset experiments,
 run:
 
 1. `01_rtp_frontends.ipynb` — CPU RTP frontend archives.
