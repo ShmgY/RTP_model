@@ -35,19 +35,43 @@ and final accuracy.
 
 ## Environment boundary
 
-For comparisons that are meant to differ only by processor architecture, use
-the same Python and exact versions/builds of NumPy, PyTorch, scikit-learn,
-Brian2, and the C++ compiler/runtime. `requirements.txt` and `pyproject.toml`
-currently specify minimum versions rather than an exact environment lock, so
-the repository does **not yet enforce** that environment boundary. CUDA driver,
-CUDA runtime, GPU model, compiler flags, CPU model, and BLAS/OpenMP runtime must
-be recorded with each run. A versioned lock file must be based on the actual
-accepted experiment environment; the developer shell is not a safe source for
-that lock.
+The accepted cluster runs used the reference environment below. The package
+versions were read from `/home/20244579/.venvs/model-release-jupyter-gpu` with
+the same modules loaded by the checked-in Slurm runners. `pyproject.toml` and
+`requirements.txt` pin the direct runtime and notebook dependencies, build
+tools, and development helper to these versions.
 
-This is a source-level policy change only. No notebook was run as part of this
-change. Establishing that outputs are reproducible still requires one clean
-run under `cross_machine_v1` and a comparison on the target processor
-architectures. Until then, claim that inputs, splits, seeds, and execution rules
-are fixed, and list the processor-sensitive paths above; do not claim that the
-new policy has reproduced the existing result files.
+| Component | Reference version/build |
+| --- | --- |
+| Python | 3.11.3 |
+| pip | 26.3 |
+| setuptools | 65.5.0 |
+| wheel | 0.40.0 |
+| NumPy | 1.25.1 |
+| PyTorch | 2.1.2, cluster module `PyTorch/2.1.2-foss-2023a-CUDA-12.1.1` (CUDA 12.1) |
+| scikit-learn | 1.9.1 |
+| Brian2 | 2.9.0 |
+| Matplotlib | 3.11.2 |
+| JupyterLab | 4.6.6 |
+| ipykernel | 6.29.5 |
+| build | 1.6.1 |
+
+The dependency declarations pin direct packages rather than every transitive
+wheel. The PyTorch binary remains platform-specific; choose the CPU, CUDA, or
+Apple build matching the target machine while keeping version 2.1.2. Python
+3.11 is required by the pinned scikit-learn and Matplotlib versions.
+
+For comparisons that are meant to differ only by processor architecture, keep
+the same Python and exact package versions/builds, plus the same C++
+compiler/runtime. CUDA driver/runtime, GPU model, compiler flags, CPU model, and
+BLAS/OpenMP runtime must still be recorded with each run because they can
+change floating-point results.
+
+No notebook was run as part of pinning these dependencies. The pins record the
+environment used for the accepted cluster runs; they do not establish that the
+same outputs have been reproduced on another processor architecture. That
+requires a clean run under `cross_machine_v1` and a comparison on the target
+architectures. Until then, claim that inputs, splits, seeds, and execution
+rules are fixed, and list the processor-sensitive paths above; do not claim
+that the pinned environment has reproduced the existing result files on other
+machines.

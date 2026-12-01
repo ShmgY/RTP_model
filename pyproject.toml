@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools==65.5.0", "wheel==0.40.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,17 +7,17 @@ name = "rtp-model-release"
 version = "0.1.0"
 description = "Reproducible RTP and spiking-network model release experiments"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11,<3.12"
 dependencies = [
-  "numpy>=1.24",
-  "torch>=2.0",
+  "numpy==1.25.1",
+  "torch==2.1.2",
 ]
 
 [project.optional-dependencies]
-ml = ["scikit-learn>=1.2", "matplotlib>=3.7"]
-notebook = ["jupyterlab>=4.0", "ipykernel>=6.25"]
-simulation = ["brian2>=2.5"]
-dev = ["build>=1.0"]
+ml = ["scikit-learn==1.9.1", "matplotlib==3.11.2"]
+notebook = ["jupyterlab==4.6.6", "ipykernel==6.29.5"]
+simulation = ["brian2==2.9.0"]
+dev = ["build==1.6.1"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}

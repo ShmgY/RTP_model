@@ -80,20 +80,34 @@ in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
 
 ## Installation
 
-Install a PyTorch build compatible with the target machine first. On a cluster,
-load the appropriate CUDA-enabled PyTorch module before installing the project
-for GPU training.
+The reference experiments used Python 3.11.3 and the package versions listed
+in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md). The project metadata and
+`requirements.txt` pin these direct dependencies. Use Python 3.11; Python 3.10
+is not compatible with the pinned scikit-learn and Matplotlib versions.
 
-To install this repo, we recommend using Python 3.11, and setting up a new environment:
-```
+Create and activate a new Python 3.11 environment, then pin pip to the version
+used for the reference runs:
+
+```bash
 python3.11 -m venv RTPenv
 source RTPenv/bin/activate
+python -m pip install --upgrade pip==26.3
 ```
+
+Install PyTorch 2.1.2 with a build compatible with the target machine into this
+environment. The cluster experiments used
+`PyTorch/2.1.2-foss-2023a-CUDA-12.1.1`; on a local CPU or CUDA machine, select
+the matching PyTorch 2.1.2 build from [the PyTorch installation
+selector](https://pytorch.org/get-started/locally/). When using the cluster
+module, load it before creating the environment and use
+`python3.11 -m venv --system-site-packages RTPenv` so the environment can see
+the module's PyTorch installation.
+
 Then install the project and its ML, notebook, and simulation dependencies:
 
 ```bash
 python -m pip install -e '.[ml,notebook,simulation]'
-python -m ipykernel install --user --name RTPenv 
+python -m ipykernel install --user --name RTPenv
 ```
 
 If editable installation fails while checking `build_editable`, before any
