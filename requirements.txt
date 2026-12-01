@@ -1,10 +1,10 @@
-# Install the CPU or CUDA build of PyTorch appropriate for your platform first:
+# Install the CPU or CUDA build of PyTorch 2.14.1 appropriate for your platform first:
 # https://pytorch.org/get-started/locally/
 # This is the single requirements file for source, notebook, ML, and dev workflows.
-numpy>=1.24
-scikit-learn>=1.2
-brian2>=2.5
-matplotlib>=3.7
-jupyterlab>=4.0
-ipykernel>=6.25
+numpy==2.2.6
+scikit-learn==1.7.2
+brian2==2.9.0
+matplotlib==3.10.9
+jupyterlab==4.6.6
+ipykernel==7.3.0
 build>=1.0
