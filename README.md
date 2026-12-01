@@ -80,10 +80,14 @@ in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
 
 ## Installation
 
-Use Python 3.10 or newer. Install a PyTorch build compatible with the target
-machine first. On a cluster, load the appropriate CUDA-enabled PyTorch module
-before installing the project for GPU training. Then install the project and
-its ML, notebook, and simulation dependencies:
+Install a PyTorch build compatible with the target machine first. On a cluster, load the appropriate CUDA-enabled PyTorch module before installing the project for GPU training. 
+
+To install this repo, we recommend using Python 3.11, and setting up a new environment:
+```
+mamba create -n RTPenv ipython python=3.11
+mamba activate RTPenv
+```
+Then install the project and its ML, notebook, and simulation dependencies:
 
 ```bash
 python -m pip install -e '.[ml,notebook,simulation]'
