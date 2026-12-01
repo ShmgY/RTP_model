@@ -80,9 +80,9 @@ in [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md).
 
 ## Installation
 
-Install a PyTorch 2.14.1 build compatible with the target machine first. On a
-cluster, load the appropriate CUDA-enabled PyTorch module before installing the
-project for GPU training.
+Install a PyTorch build compatible with the target machine first. On a cluster,
+load the appropriate CUDA-enabled PyTorch module before installing the project
+for GPU training.
 
 To install this repo, we recommend using Python 3.11, and setting up a new environment:
 ```
