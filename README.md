@@ -86,8 +86,8 @@ project for GPU training.
 
 To install this repo, we recommend using Python 3.11, and setting up a new environment:
 ```
-mamba create -n RTPenv ipython python=3.11
-mamba activate RTPenv
+python3.11 -m venv RTPenv
+source RTPenv/bin/activate
 ```
 Then install the project and its ML, notebook, and simulation dependencies:
 
